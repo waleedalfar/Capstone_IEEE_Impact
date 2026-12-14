@@ -11,7 +11,7 @@ The product is one pipeline of five modules, each built by a different team memb
 | Stage | Module | Owner | Output |
 |---|---|---|---|
 | 1 | Current Professional State: background, skills, interests, experiences, strengths, directions for improvement | Cfoley5 | ProfessionalState v0.1 |
-| 2 | Wish & Next Move: input a wish, get 3 move options, choose / reject / reroll | Waleed | SelectedMove v0.1 |
+| 2 | Wish & Next Move: input a wish, get 3 move options, choose / reject / reroll | Waleed | SelectedMove v0.2 |
 | 3 | Activity, Evidence & Growth Feedback: submit evidence, score effort + evidence, visible growth state | Christina Phan | GrowthState + Unlocks v0.1 |
 | 4 | Human Roles & Social Support: invite a reviewer or tester, feedback, confirmation becomes evidence | Michael Hawes | SocialEvidence v0.1 |
 | 5 | Opportunity & Event Return: notifications, While You Were Away, best next move | JBarroqu | EventContext + BestNextMoveTrigger v0.1 |

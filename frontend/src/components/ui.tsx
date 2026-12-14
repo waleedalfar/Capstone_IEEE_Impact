@@ -93,12 +93,12 @@ export function CategoryIcon({ category, size = 50 }: { category: Category; size
   );
 }
 
-export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "free" | "paid" | "growth" | "impact" | "pro" }) {
+export function Tag({ children, tone = "neutral", title }: { children: ReactNode; tone?: "neutral" | "free" | "paid" | "growth" | "impact" | "pro"; title?: string }) {
   const tones = {
     neutral: "bg-subpanel text-secondary", free: "bg-growth-bg text-growth", paid: "bg-impact-bg text-impact",
     growth: "bg-growth-bg text-growth", impact: "bg-impact-bg text-impact", pro: "bg-pro-bg text-pro",
   };
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
+  return <span title={title} className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
 const TIER_TONE: Record<string, string> = {

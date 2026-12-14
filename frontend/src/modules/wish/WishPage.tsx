@@ -95,6 +95,7 @@ function MoveBlock({ m, focus, onChange }: { m: SelectedSummary; focus: boolean;
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold leading-6 text-black">{m.title}</h3>
           <p className="mb-2 text-[15px] text-secondary">{m.detail}</p>
+          {m.doneWhen && <p className="mb-2 text-sm text-navy"><span className="font-semibold">Done when: </span>{m.doneWhen}</p>}
           <MoveTags m={{ minutes: m.minutes, cost: m.cost as "free" | "paid", activityType: m.activityType, difficulty: m.difficulty, skillId: m.skillId }} />
         </div>
         <Tag tone={m.status === "validated" ? "growth" : m.status === "needs_work" ? "impact" : "neutral"}>{STATUS_LABEL[m.status] ?? m.status}</Tag>

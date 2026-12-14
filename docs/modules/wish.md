@@ -32,6 +32,9 @@
 | The survey screens (rating, would-do-this-week, open feedback) are off by default | Study mechanics, not product | D-46 |
 | Next.js replaced by React + Vite | One frontend for the whole product | ARCHITECTURE |
 | The Figtree / ink design replaced by the Event_Ecosystem design | One design | DESIGN |
+| Moves prompt `moves.v7`: every move has `doneWhen`, must be concrete enough to start today, and `cost: paid` means the student spends money | Pilot (Dec 2026): moves felt vague, students thought they had to do all three, and "Paid" read as "you get paid" | SelectedMove 0.2 |
+| Move cards say "Costs money" instead of "Paid", explain each label, and say "You only do the one you pick" | Same pilot feedback | |
+| Follow-up questions are written ahead: for the bare wish once it is saved, and with the student's "why" when they pause typing. Every question has "None of these", "Type my own answer" and Back, and answers are disabled for 400 ms after a question appears | Pilot: the questionnaire was slow, a student picked an answer by accident while it loaded and couldn't go back, and wanted a "none apply" option | |
 | `generated_moves` becomes `wish.moves` (every option shown) and `wish.selected_moves` (the picks) | SelectedMove is a stored contract now | DATA_MODEL |
 
 ## How other modules use it (`wish/api.py`)

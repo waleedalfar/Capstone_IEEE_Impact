@@ -25,7 +25,8 @@ REQ = {
 
 def mv(title, cost="free"):
     return {"title": title, "detail": "Do the specific thing today.", "step": 1, "focus": ["goal"], "domains": ["career"], "minutes": 30, "cost": cost, "format": "solo",
-            "activityType": "create", "difficulty": "moderate", "skillId": "sql"}
+            "activityType": "create", "difficulty": "moderate", "skillId": "sql",
+            "doneWhen": "You have one small thing built and shown to a friend."}
 
 
 def js(*m):
@@ -293,6 +294,25 @@ async def test_moves_carry_scoring_tags():
     async def g(n): return good()
     r = await provider(g)()
     assert all(m["activityType"] == "create" and m["difficulty"] == "moderate" and m["skillId"] == "sql" for m in r["moves"])
+
+
+async def test_moves_need_done_when():
+    """moves.v7 (pilot: moves were too vague): every move names the result that finishes it; a missing one is retried,
+    and a long one is cut to its first sentence."""
+    async def g(n):
+        if n == 0:
+            return js(*[{k: v for k, v in mv(t).items() if k != "doneWhen"} for t in ("A one", "B two", "C three")])
+        long = {**mv("A one"), "doneWhen": "You have a list of 10 companies. Then also do a lot more besides that."}
+        return js(long, mv("B two"), mv("C three"))
+    r = await provider(g)()
+    assert r["meta"]["repaired"] is True
+    assert r["moves"][0]["doneWhen"] == "You have a list of 10 companies."
+    assert all(m["doneWhen"] for m in r["moves"])
+
+
+def test_prompt_asks_for_concrete_moves_and_says_what_paid_means():
+    system = build_prompt(REQ)["system"]
+    assert "doneWhen" in system and "do only that one" in system and "never means the student gets paid" in system
 
 
 def test_profile_and_outcomes_in_prompt():

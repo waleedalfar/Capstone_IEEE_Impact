@@ -47,6 +47,7 @@ class RawMove(BaseModel):
     activityType: Literal["explore", "create", "test", "share", "connect", "enable"]
     difficulty: Literal["easy", "moderate", "hard"]
     skillId: str = Field(min_length=1, max_length=40)
+    doneWhen: str = Field(min_length=8, max_length=200)
 
 
 class RawResponse(BaseModel):
@@ -91,6 +92,7 @@ def to_move(raw: RawMove, step: int) -> dict:
         "focus": list(raw.focus), "domains": list(raw.domains), "minutes": raw.minutes, "cost": raw.cost,
         "format": raw.format, "archetypeFit": dict(raw.archetypeFit or {}),
         "activityType": raw.activityType, "difficulty": raw.difficulty, "skillId": raw.skillId,
+        "doneWhen": _truncate(_one_sentence(raw.doneWhen), 140),
     }
 
 

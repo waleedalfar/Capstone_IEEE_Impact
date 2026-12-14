@@ -41,6 +41,7 @@ def _text(path: str, seed: int) -> str:
     samples = {
         "title": f"Ship one small piece of work, part {n}",
         "detail": "Pick one concrete task, finish it in a single sitting, and write down what you learned.",
+        "doneWhen": "You have one finished task and a short note on what you learned.",
         "question": f"How much time can you give this each week (option set {n})?",
         "label": f"Answer {n}",
         "note": "tells the move writer how much time they have",

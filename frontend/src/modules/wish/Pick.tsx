@@ -18,6 +18,30 @@ const SUB: Record<number, string> = {
 };
 const ORD = ["first", "second", "third", "fourth", "fifth"];
 const ACTIVITY: Record<string, string> = { explore: "Explore", create: "Create", test: "Test", share: "Share", connect: "Connect", enable: "Enable" };
+/** What each activity tag means (the move grammar), shown on hover and in TagGuide. */
+const ACTIVITY_HINT: Record<string, string> = {
+  explore: "Learn or look into something: read, watch, research, ask.",
+  create: "Make something you can show: a design, report, prototype or code.",
+  test: "Try something out or check it and see what happens.",
+  share: "Show your work to others: present, post or publish it.",
+  connect: "Reach out to or meet people.",
+  enable: "Set yourself up for later work: finish a course or set up a tool.",
+};
+const COST_HINT = { free: "Costs nothing.", paid: "Needs you to spend money, such as a course, exam fee or ticket. It doesn't mean you get paid." };
+
+/** A plain-language key for the labels on a move (pilot: "Explore" vs "Create" and "Paid" were unclear). */
+export function TagGuide() {
+  return (
+    <details className="text-sm text-secondary">
+      <summary className="cursor-pointer font-semibold text-primary">What do the labels mean?</summary>
+      <dl className="mt-2 grid gap-x-3 gap-y-1 sm:grid-cols-[auto_1fr]">
+        {Object.entries(ACTIVITY_HINT).map(([k, v]) => <div key={k} className="contents"><dt className="font-semibold text-navy">{ACTIVITY[k]}</dt><dd>{v}</dd></div>)}
+        <dt className="font-semibold text-navy">Costs money</dt><dd>{COST_HINT.paid}</dd>
+        <dt className="font-semibold text-navy">Easy, moderate, hard</dt><dd>How much of a stretch it is for you, based on your profile.</dd>
+      </dl>
+    </details>
+  );
+}
 
 export function MoveTags({ m, skills }: { m: Pick<Move, "minutes" | "cost" | "activityType" | "difficulty" | "skillId">; skills?: Skill[] }) {
   const { catalog } = useConfig();
@@ -26,8 +50,8 @@ export function MoveTags({ m, skills }: { m: Pick<Move, "minutes" | "cost" | "ac
   return (
     <span className="flex flex-wrap gap-1.5">
       <Tag>{minutesLabel(m.minutes)}</Tag>
-      <Tag tone={m.cost === "free" ? "free" : "paid"}>{m.cost === "free" ? "Free" : "Paid"}</Tag>
-      <Tag tone="pro">{ACTIVITY[m.activityType] ?? m.activityType}</Tag>
+      <Tag tone={m.cost === "free" ? "free" : "paid"} title={m.cost === "free" ? COST_HINT.free : COST_HINT.paid}>{m.cost === "free" ? "Free" : "Costs money"}</Tag>
+      <Tag tone="pro" title={ACTIVITY_HINT[m.activityType]}>{ACTIVITY[m.activityType] ?? m.activityType}</Tag>
       <Tag>{m.difficulty}</Tag>
       {skill && <Tag tone="growth">{skill}</Tag>}
     </span>
@@ -106,7 +130,7 @@ export function Pick({ wishId, step, onLocked, onShown }: { wishId: string; step
     <div className="flex flex-col gap-4">
       <div>
         <h2 className="text-xl font-bold tracking-[-0.6px] text-navy">Pick your {ORD[step - 1]} move</h2>
-        <p className="text-[15px] text-secondary">{SUB[step]}</p>
+        <p className="text-[15px] text-secondary">{SUB[step]} You only do the one you pick.</p>
       </div>
       {error ? <ErrorNote onRetry={() => load(reroll, last.current.reason, last.current.ids)}>{error}</ErrorNote>
         : moves === null ? (
@@ -124,6 +148,7 @@ export function Pick({ wishId, step, onLocked, onShown }: { wishId: string; step
                   <span className="flex flex-1 flex-col gap-2">
                     <span className="text-base font-semibold leading-6 text-black">{m.title}</span>
                     <span className="text-[15px] leading-6 text-secondary">{m.detail}</span>
+                    {m.doneWhen && <span className="text-sm leading-5 text-navy"><span className="font-semibold">Done when: </span>{m.doneWhen}</span>}
                     <MoveTags m={m} skills={skills} />
                   </span>
                   <span className={`flex size-6 shrink-0 items-center justify-center rounded-full ${on ? "bg-primary" : "border-2 border-border"}`}>
@@ -134,6 +159,7 @@ export function Pick({ wishId, step, onLocked, onShown }: { wishId: string; step
             })}
           </div>
         )}
+      {moves && <TagGuide />}
       {moves && !sheet && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button kind="text" onClick={() => setSheet(true)}>None of these fit</Button>

@@ -84,13 +84,23 @@ async function onboard(p: Page, name: string, handle: string, career: string | {
     await a.getByRole("heading", { name: "A bit of context" }).waitFor();
     await a.getByLabel("Why do you want this?").fill("I want real experience before I graduate");
     await a.getByRole("button", { name: "Continue" }).click();
-    for (let i = 0; i < 3; i++) {
-      await a.getByText(`Question ${i + 1} of 3`).waitFor();
-      await a.locator("main button.min-h-14").nth(1).click();
-    }
+    // Pilot fixes: Back to change an answer, "None of these", and a typed answer.
+    await a.getByText("Question 1 of 3").waitFor();
+    await a.locator("main button.min-h-14").nth(1).click();
+    await a.getByText("Question 2 of 3").waitFor();
+    await a.getByRole("button", { name: "Back", exact: true }).click();
+    await a.getByText("Question 1 of 3").waitFor();
+    await a.getByRole("button", { name: "None of these", exact: true }).click();
+    await a.getByText("Question 2 of 3").waitFor();
+    await a.getByRole("button", { name: "Type my own answer" }).click();
+    await a.getByLabel("Your answer").fill("About ten hours a week");
+    await a.getByRole("button", { name: "Next", exact: true }).click();
+    await a.getByText("Question 3 of 3").waitFor();
+    await a.locator("main button.min-h-14").nth(0).click();
     await a.getByRole("heading", { name: "Pick your first move" }).waitFor();
     await a.locator("button[aria-pressed]").filter({ hasText: "Fake move" }).first().waitFor();
     await shot(a, "options");
+    await a.getByText("Done when:").first().waitFor();
     await a.getByRole("button", { name: "None of these fit" }).click();
     await a.getByRole("button", { name: "Too big" }).click();
     await a.getByRole("button", { name: "Show different options" }).click();

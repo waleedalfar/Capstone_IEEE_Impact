@@ -1,5 +1,5 @@
 """Module 2: Wish & Next Move (owner Waleed). docs/modules/wish.md. The Wish Engine's flow, keyed by the signed-in user:
-wish -> classify -> follow-up questions -> options (model-generated, D-29) -> select -> SelectedMove v0.1. A wish holds a
+wish -> classify -> follow-up questions -> options (model-generated, D-29) -> select -> SelectedMove v0.2. A wish holds a
 path of moves, generated one at a time (D-02); the next step opens per NEXT_MOVE_GATE (D-03); prompts see the profile (D-06) and earlier outcomes (D-07)."""
 import logging
 import time
@@ -112,7 +112,7 @@ async def get_wish(user_id: str, wish_id: str) -> dict:
 def _sm_summary(s) -> dict:
     m = s.contract["move"]
     return {"selectedMoveId": str(s.id), "step": s.step, "status": s.status, "title": m["title"], "detail": m["detail"],
-            "minutes": m["minutes"], "cost": m["cost"], "format": m["format"], "activityType": s.activity_type,
+            "doneWhen": m.get("doneWhen"), "minutes": m["minutes"], "cost": m["cost"], "format": m["format"], "activityType": s.activity_type,
             "difficulty": s.difficulty, "skillId": s.skill_id, "selectedAt": s.selected_at}
 
 
@@ -249,13 +249,13 @@ async def select_move(user_id: str, wish_id: str, move_id: str, selection: dict)
         now = datetime.now(timezone.utc)
         payload = {**m.payload, "id": str(m.id)}
         contract = {
-            "schemaVersion": "0.1", "userId": user_id, "wishId": wish_id, "selectedAt": now.isoformat(), "status": "active",
+            "schemaVersion": "0.2", "userId": user_id, "wishId": wish_id, "selectedAt": now.isoformat(), "status": "active",
             "profileVersion": w.profile_version,
             "wish": {"text": w.text, "type": w.type, "focus": w.focus or [], "domains": w.domains or [], "why": w.why,
                      "priorAttempts": w.prior_attempts or {"chips": []},
                      "followUps": [{k: f.get(k) for k in ("question", "answer", "note")} for f in (w.follow_ups or [])]},
             "move": {k: payload.get(k) for k in ("id", "key", "title", "detail", "step", "minutes", "cost", "format", "focus",
-                                                 "domains", "archetypeFit", "activityType", "difficulty", "skillId", "careerId")},
+                                                 "domains", "archetypeFit", "activityType", "difficulty", "skillId", "careerId", "doneWhen")},
             "selection": {"step": m.step, "position": m.position, "rerollIndex": m.reroll_index,
                           "msSinceShown": selection.get("msSinceShown"), "shownMoveIds": selection.get("shownMoveIds") or [],
                           "rejectedBefore": selection.get("rejectedBefore") or []},
@@ -277,7 +277,8 @@ async def get_selected_move(selected_move_id: str) -> SelectedMove | None:
         s = (await c.execute(select(selected_moves).where(selected_moves.c.id == selected_move_id))).first()
     if not s:
         return None
-    return SelectedMove.model_validate({**s.contract, "selectedMoveId": str(s.id), "status": s.status})
+    # 0.2 only added the optional move.doneWhen, so a move saved as 0.1 reads as 0.2 unchanged.
+    return SelectedMove.model_validate({**s.contract, "schemaVersion": "0.2", "selectedMoveId": str(s.id), "status": s.status})
 
 
 async def set_status(selected_move_id: str, status: str) -> None:

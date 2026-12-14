@@ -107,7 +107,7 @@ The row is created by a trigger when a user signs up.
 
 **`wish.selected_moves`**
 - `id`, `user_id fk`, `wish_id fk`, `move_id fk wish.moves`, `step`
-- `contract jsonb` (the SelectedMove v0.1 snapshot)
+- `contract jsonb` (the SelectedMove snapshot; rows saved as 0.1 read as 0.2)
 - `skill_id`, `activity_type`, `difficulty`
 - `status check in (active, evidence_submitted, awaiting_review, validated, needs_work, abandoned)`
 - `selected_at`, `closed_at`

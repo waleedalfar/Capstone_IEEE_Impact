@@ -74,7 +74,7 @@ async def test_full_loop(api, users):
     moves, sm = await pick(api, a, wid)
     allowed = {"sql", "excel", "python", "data_viz", "statistics"}
     assert all(m["skillId"] in allowed and m["activityType"] and m["difficulty"] for m in moves)
-    assert sm["move"]["skillId"] in allowed and sm["status"] == "active" and sm["schemaVersion"] == "0.1"
+    assert sm["move"]["skillId"] in allowed and sm["status"] == "active" and sm["schemaVersion"] == "0.2" and sm["move"]["doneWhen"]
     # One move at a time: step 2 stays closed until move 1 has evidence (D-02, D-03 submitted)
     assert (await api.post(f"/api/v1/wishes/{wid}/options", json={"step": 2}, headers=a["h"])).status_code == 409
 

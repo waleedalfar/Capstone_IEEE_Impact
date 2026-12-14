@@ -23,7 +23,7 @@ A test fails if a model changes but its committed schema doesn't, unless `schema
 | Contract | Produced by | Consumed by | HTTP mirror |
 |---|---|---|---|
 | ProfessionalState v0.1 | profile (M1) | wish, growth, social, feed | `GET /api/v1/integrations/professional-state` |
-| SelectedMove v0.1 | wish (M2) | growth, social, feed | `GET /api/v1/integrations/selected-move/{id}` |
+| SelectedMove v0.2 | wish (M2) | growth, social, feed | `GET /api/v1/integrations/selected-move/{id}` |
 | GrowthState v0.1 (with Unlocks) | growth (M3) | wish, feed, profile page | `GET /api/v1/integrations/growth-state` |
 | SocialEvidence v0.1 | social (M4) | growth | `GET /api/v1/integrations/social-evidence/{id}` |
 | FeedItem v0.1 | feed (M5) | frontend | `GET /api/v1/feed` |
@@ -87,23 +87,24 @@ Built from the `Professional-State` branch's model. Changes from that model are 
 - `summary` keeps targetCareerId, major, position, skills, interests, strengths and growthAreas.
 - `full` also adds headline, bio and contributions.
 
-## SelectedMove v0.1 (Module 2, owner Waleed)
+## SelectedMove v0.2 (Module 2, owner Waleed)
 
 This is the Wish Engine's `selected-move.v1` proposal (`docs/wish-engine/HANDOFF.md`), with these changes:
 - `participantCode` and `sessionId` are removed (users are real accounts now).
 - `move` gains `activityType`, `difficulty`, `skillId` and `careerId`, which the model sets (D-11).
 - `status` and `profileVersion` are added.
+- **0.2:** `move.doneWhen` is added (moves.v7, from pilot feedback that moves were too vague). Moves picked before it have none, and are read as 0.2 unchanged.
 
 | Field | Type | Notes |
 |---|---|---|
-| schemaVersion | `"0.1"` | |
+| schemaVersion | `"0.2"` | 0.2 added `move.doneWhen` |
 | selectedMoveId | uuid | |
 | userId, wishId | uuid | |
 | selectedAt | timestamp | |
 | status | `active \| evidence_submitted \| awaiting_review \| validated \| needs_work \| abandoned` | growth and social update it through `wish.api` |
 | profileVersion | int | the ProfessionalState version the options were generated against |
 | wish | `{text, type: open_ended\|fixed, focus[], domains[], why?, priorAttempts{chips[], text?}, followUps[{question, answer, note?}]}` | |
-| move | `{id, key, title, detail, step, minutes, cost: free\|paid, format, focus[], domains[], archetypeFit{}, activityType, difficulty, skillId, careerId}` | `key` = `gen-` + hash of title and step (kept for analytics) |
+| move | `{id, key, title, detail, step, minutes, cost: free\|paid, format, focus[], domains[], archetypeFit{}, activityType, difficulty, skillId, careerId, doneWhen?}` | `doneWhen`: one sentence naming the visible result that finishes the move. `key` = `gen-` + hash of title and step (kept for analytics) |
 | selection | `{step, position, rerollIndex, msSinceShown, shownMoveIds[], rejectedBefore[{reason, text?, moveIds[]}]}` | `position` is 0-based |
 | provenance | `{provider, model, promptVersion, latencyMs, tried[]}` | `tried` lists models skipped on the way |
 

@@ -1,15 +1,24 @@
 /* Wish Engine intake (Module 2): wish -> why and prior attempts -> three generated follow-up questions. Classification
-   runs in the background while the student keeps going; the keyword classifier answers if every model fails. */
+   runs in the background while the student keeps going; the keyword classifier answers if every model fails.
+   Questions are written ahead (pilot: the questionnaire was slow): once for the bare wish as soon as it is saved, and
+   again with the student's "why" when they pause typing. Continue uses whichever matches what they finally entered. */
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { Button, Chip, ChipRow, ErrorNote, Field, Panel, Skeleton, TextArea } from "@/components/ui";
+import { Button, Chip, ChipRow, ErrorNote, Field, Input, Panel, Skeleton, TextArea } from "@/components/ui";
 import { ApiError, get, post } from "@/lib/api";
 import { track } from "@/lib/track";
 import { uuid } from "@/lib/uuid";
 
 type Classified = { type: string; focus: string[]; domains: string[]; source: string };
 type Question = { id: string; prompt: string; note: string; answers: { id: string; label: string }[] };
+type Questions = { source: string; questions: Question[] };
+type Answer = { question: string; answer: string; note: string; id: string };
 const PRIOR_CHIPS = ["Online course", "YouTube", "A club", "Nothing yet"];
+const NONE = "None of these";
+/** Most background question requests per wish while the student types "why" (each is a model call). */
+const MAX_AHEAD = 4;
+/** Answers stay disabled this long after a question appears, so a tap aimed at the loading screen can't pick one. */
+const TAP_GUARD_MS = 400;
 
 export default function NewWish() {
   const nav = useNavigate();
@@ -23,13 +32,52 @@ export default function NewWish() {
   const [tried, setTried] = useState("");
   const [qs, setQs] = useState<Question[] | null>(null);
   const [qi, setQi] = useState(0);
-  const [answers, setAnswers] = useState<{ question: string; answer: string; note: string }[]>([]);
+  const [answers, setAnswers] = useState<(Answer | undefined)[]>([]);
+  const [own, setOwn] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const classified = useRef<Promise<Classified> | null>(null);
+  const ahead = useRef(new Map<string, Promise<Questions>>());
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!qs) return;
+    setArmed(false);
+    const t = setTimeout(() => setArmed(true), TAP_GUARD_MS);
+    return () => clearTimeout(t);
+  }, [qs, qi]);
 
   useEffect(() => { get<{ chips: { id: string; text: string; chip?: boolean }[] }>("/api/v1/chips").then((r) => setChips(r.chips.filter((c) => c.chip).slice(0, 8))).catch(() => {}); }, []);
 
   const save = (fields: Record<string, unknown>) => post("/api/v1/wishes", { id: wishId.current, ...fields }, 4).catch(() => {});
+
+  /** The context the questions are written for; skipping or leaving everything blank is the bare wish. */
+  const context = (skip: boolean) => {
+    const w = why.trim(), t = tried.trim();
+    return skip || (!w && !t && !prior.length) ? { why: undefined, prior: { chips: [] as string[] } } : { why: w || undefined, prior: { chips: prior, text: t || undefined } };
+  };
+  /** Questions for one context, started at most once per distinct context (and at most MAX_AHEAD + 1 times). */
+  const questionsFor = (ctx: ReturnType<typeof context>, force = false): Promise<Questions> | null => {
+    const key = JSON.stringify(ctx);
+    const have = ahead.current.get(key);
+    if (have) return have;
+    if (!force && ahead.current.size > MAX_AHEAD) return null;
+    const p = (async () => {
+      const c = await classified.current!;
+      return post<Questions>("/api/v1/questions", { wishText: text.trim(), type: c.type, focus: c.focus, domains: c.domains, ...ctx }, 2);
+    })();
+    p.catch(() => ahead.current.delete(key));
+    ahead.current.set(key, p);
+    return p;
+  };
+
+  // Write questions for what the student has typed so far once they pause, so Continue rarely waits.
+  useEffect(() => {
+    if (screen !== "why") return;
+    const ctx = context(false);
+    if (!ctx.why && !ctx.prior.chips.length && !ctx.prior.text) return;
+    const t = setTimeout(() => void questionsFor(ctx), 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, why, tried, prior]);
 
   const submitWish = async () => {
     const t = text.trim();
@@ -44,6 +92,7 @@ export default function NewWish() {
       void save({ type: c.type, focus: c.focus, domains: c.domains, guessedType: c.type, guessedFocus: c.focus, guessedDomains: c.domains });
       return c;
     }).catch(() => ({ type: "open_ended", focus: [], domains: [], source: "none" }));
+    void questionsFor(context(true));
     setScreen("why");
   };
 
@@ -54,25 +103,27 @@ export default function NewWish() {
       track("why_submitted", { length: why.trim().length }, null, wishId.current);
     }
     setScreen("questions");
-    const c = await classified.current!;
+    const ctx = context(skip);
+    const started = Date.now();
     try {
-      const r = await post<{ source: string; questions: Question[] }>("/api/v1/questions", {
-        wishText: text.trim(), type: c.type, focus: c.focus, domains: c.domains, why: skip ? undefined : why.trim() || undefined, prior: priorAttempts,
-      }, 2);
-      track("questions_shown", { source: r.source, questions: r.questions.map((q) => q.prompt) }, null, wishId.current);
+      const r = await questionsFor(ctx, true)!;
+      track("questions_shown", { source: r.source, questions: r.questions.map((q) => q.prompt), wait_ms: Date.now() - started, with_why: !!ctx.why }, null, wishId.current);
       setQs(r.questions);
     } catch { finish([]); }
   };
 
+  const goTo = (i: number) => { setOwn(null); setQi(i); };
   const answer = (q: Question, a: { id: string; label: string }) => {
-    const next = [...answers, { question: q.prompt, answer: a.label, note: q.note }];
+    const next = [...answers];
+    next[qi] = { question: q.prompt, answer: a.label.slice(0, 80), note: q.note, id: a.id };
     setAnswers(next);
-    track("quiz_answered", { q: q.id, answer: a.id, question: q.prompt, answer_text: a.label }, null, wishId.current);
-    if (qi + 1 < (qs?.length ?? 0)) setQi(qi + 1); else finish(next);
+    track("quiz_answered", { q: q.id, answer: a.id, question: q.prompt, answer_text: a.label, changed: !!answers[qi] }, null, wishId.current);
+    if (qi + 1 < (qs?.length ?? 0)) goTo(qi + 1); else finish(next);
   };
 
-  const finish = async (followUps: typeof answers) => {
-    if (followUps.length) await save({ followUps });
+  const finish = async (followUps: (Answer | undefined)[]) => {
+    const done = followUps.filter((a): a is Answer => !!a).map(({ question, answer, note }) => ({ question, answer, note }));
+    if (done.length) await save({ followUps: done });
     nav(`/moves/${wishId.current}`, { replace: true });
   };
 
@@ -120,12 +171,26 @@ export default function NewWish() {
               <span className="text-xs font-semibold text-secondary">Question {qi + 1} of {qs.length}</span>
               <h1 className="mb-5 mt-1 text-xl font-bold tracking-[-0.6px] text-navy">{qs[qi].prompt}</h1>
               <div className="flex flex-col gap-2.5">
-                {qs[qi].answers.map((a) => (
-                  <button key={a.id} type="button" onClick={() => answer(qs[qi], a)}
-                    className="min-h-14 rounded-lg border border-border bg-white px-4 py-3 text-left text-base font-semibold text-navy transition-colors hover:border-primary hover:bg-chip-active">{a.label}</button>
-                ))}
+                {[...qs[qi].answers, { id: "none", label: NONE }].map((a) => {
+                  const on = answers[qi]?.id === a.id;
+                  return (
+                    <button key={a.id} type="button" aria-pressed={on} disabled={!armed} onClick={() => answer(qs[qi], a)}
+                      className={`min-h-14 rounded-lg disabled:opacity-60 px-4 py-3 text-left text-base font-semibold text-navy transition-colors hover:border-primary hover:bg-chip-active ${on ? "border-2 border-primary bg-chip-active" : "border border-border bg-white"}`}>{a.label}</button>
+                  );
+                })}
+                {own === null ? (
+                  <Button kind="text" className="self-start" onClick={() => setOwn(answers[qi]?.id === "own" ? answers[qi]!.answer : "")}>Type my own answer</Button>
+                ) : (
+                  <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (own.trim()) answer(qs[qi], { id: "own", label: own.trim() }); }}>
+                    <Input aria-label="Your answer" autoFocus maxLength={80} value={own} placeholder="Your answer" onChange={(e) => setOwn(e.target.value)} />
+                    <Button type="submit" disabled={!own.trim()}>Next</Button>
+                  </form>
+                )}
               </div>
-              <Button kind="text" className="mt-5" onClick={() => { track("quiz_skipped", { answered: answers.length }, null, wishId.current); finish(answers); }}>Skip these questions</Button>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                {qi > 0 ? <Button kind="secondary" onClick={() => goTo(qi - 1)}>Back</Button> : <span />}
+                <Button kind="text" onClick={() => { track("quiz_skipped", { answered: answers.filter(Boolean).length }, null, wishId.current); finish(answers); }}>Skip these questions</Button>
+              </div>
             </>
           )}
         </Panel>

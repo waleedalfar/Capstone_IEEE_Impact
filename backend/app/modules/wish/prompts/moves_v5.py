@@ -5,7 +5,7 @@ style example and no worked paths (D-29)."""
 from ..vocab import ARCHETYPES, DOMAINS, FOCUSES, FORMATS
 from .text import MOVES_SYSTEM, STYLE_EXAMPLE
 
-PROMPT_VERSION = "moves.v6"  # v6 2026-11-23: engineering audience, any discipline
+PROMPT_VERSION = "moves.v7"  # v7 2026-12-14: doneWhen on every move, no vague moves, cost means spending money (pilot feedback)
 MOVES_TEMPERATURE = 0.8
 ACTIVITY_TYPES = ("explore", "create", "test", "share", "connect", "enable")
 DIFFICULTIES = ("easy", "moderate", "hard")
@@ -17,7 +17,11 @@ Profile: when a student profile is given, fit every move to it (their target car
 Scoring tags for every move:
 - activityType: what kind of move it is. explore = learn or investigate something; create = build or make an artifact; test = try, check or evaluate something; share = present or publish work to others; connect = reach out to or meet people; enable = complete a course or set up a tool that unlocks later work.
 - difficulty: easy, moderate or hard for THIS student given their profile.
-- skillId: the one id from the allowed skills list that this move builds most. Use only ids from that list."""
+- skillId: the one id from the allowed skills list that this move builds most. Use only ids from that list.
+
+Be concrete. Students pick ONE of the three options and do only that one, so each option must stand on its own. A move is too vague if a student could not start it today without asking "but what exactly do I do?": name the specific thing to make, read, contact or try, and how much of it.
+- doneWhen: one short sentence, starting "You have" or "You've", naming the visible result that shows the move is finished (for example "You have a one-page list of 10 companies with open co-op roles"). It must be something the student could show someone.
+- cost: "paid" only when the student must spend their own money (a course, exam fee, ticket or tool); otherwise "free". It never means the student gets paid."""
 
 
 def moves_json_schema(skill_ids: list[str]) -> dict:
@@ -43,9 +47,10 @@ def moves_json_schema(skill_ids: list[str]) -> dict:
                         "activityType": {"type": "string", "enum": list(ACTIVITY_TYPES)},
                         "difficulty": {"type": "string", "enum": list(DIFFICULTIES)},
                         "skillId": {"type": "string", "enum": list(skill_ids)},
+                        "doneWhen": {"type": "string"},
                     },
                     "required": ["title", "detail", "step", "focus", "domains", "minutes", "cost", "format",
-                                 "activityType", "difficulty", "skillId"],
+                                 "activityType", "difficulty", "skillId", "doneWhen"],
                 },
             }
         },

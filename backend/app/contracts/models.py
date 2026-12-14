@@ -92,6 +92,7 @@ class Move(Contract):
     difficulty: Difficulty
     skillId: str
     careerId: str | None = None
+    doneWhen: str | None = None  # 0.2: the visible result that finishes the move (absent on moves made before moves.v7)
 
 
 class RejectedBefore(Contract):
@@ -118,7 +119,7 @@ class Provenance(Contract):
 
 
 class SelectedMove(Contract):
-    schemaVersion: Literal["0.1"] = "0.1"
+    schemaVersion: Literal["0.2"] = "0.2"  # 0.2: move.doneWhen
     selectedMoveId: str
     userId: str
     wishId: str

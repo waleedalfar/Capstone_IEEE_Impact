@@ -17,11 +17,11 @@ export type Opportunity = { id: string; name: string; tier: Tier; kind: string; 
 export type Catalog = { version: string; careers: Career[]; opportunities: Opportunity[] };
 
 export type Move = {
-  id: string; key: string; title: string; detail: string; step: number; minutes: number; cost: "free" | "paid"; format: string;
+  id: string; key: string; title: string; detail: string; doneWhen?: string; step: number; minutes: number; cost: "free" | "paid"; format: string;
   focus: string[]; domains: string[]; archetypeFit?: Record<string, number>; activityType: string; difficulty: string; skillId: string; careerId?: string | null;
 };
 export type OptionsMeta = { usedProvider: string; requestedProvider: string; model?: string; promptVersion?: string; latencyMs: number; cacheHit: boolean; repaired: boolean; relaxed: boolean; sources: string[]; tried?: string[] };
-export type SelectedSummary = { selectedMoveId: string; step: number; status: string; title: string; detail: string; minutes: number; cost: string; format: string; activityType: string; difficulty: string; skillId: string; selectedAt: string; wishId?: string; wishText?: string };
+export type SelectedSummary = { selectedMoveId: string; step: number; status: string; title: string; detail: string; doneWhen?: string | null; minutes: number; cost: string; format: string; activityType: string; difficulty: string; skillId: string; selectedAt: string; wishId?: string; wishText?: string };
 export type Wish = { id: string; text: string; status: string; type: string | null; focus: string[]; domains: string[]; why: string | null; createdAt: string; moves: SelectedSummary[]; nextStep: number; nextOpen: boolean };
 export type SelectedMove = { selectedMoveId: string; userId: string; wishId: string; status: string; wish: { text: string }; move: Move; selection: { step: number; position: number } };
 
