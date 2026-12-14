@@ -9,7 +9,7 @@ EVENT_NAMES = (
     "provider_fallback", "option_selected", "option_deselected", "move_locked", "options_rejected",
     "step_skipped", "options_feedback", "path_completed", "path_rated", "would_do_this_week",
     "paid_willingness", "open_feedback", "start_over", "session_abandoned", "options_relaxed", "options_failed", "quiz_skipped",
-    "questions_shown", "evidence_submitted", "buddy_invited", "feedback_given", "page_view",
+    "questions_shown", "evidence_submitted", "evidence_withdrawn", "buddy_invited", "buddy_revoked", "feedback_given", "page_view",
 )
 EventName = Literal[EVENT_NAMES]  # type: ignore[valid-type]
 

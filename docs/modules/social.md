@@ -31,6 +31,7 @@
 | Find buddies by exact handle or email; your search-as-you-type is the `search` choice | The search let anyone list every username | D-35 |
 | Invitation, accept and feedback notifications go to the feed | Module 5 | D-38 |
 | Own auth, `users`, `sessions` removed | One auth | T-04 |
+| The owner can cancel a pending invite or remove a buddy (with a confirmation); a new version of evidence notifies accepted buddies, and past-work invites move to it | Pilot feedback asked for confirmations, and reviewers need to know when there is something new to look at | D-56 |
 
 ## What we dropped
 - Projects, milestones and their edit/delete routes: replaced by moves and evidence.

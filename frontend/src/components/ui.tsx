@@ -220,3 +220,31 @@ export function Modal({ open, onClose, title, sub, children }: { open: boolean; 
     </dialog>
   );
 }
+
+/** A button that asks before doing something hard to undo. The question opens in a Modal; onConfirm runs only after
+    the second click, and errors from it are shown in the dialog. */
+export function ConfirmButton({ kind = "secondary", className = "", label, title, body, confirmLabel, onConfirm, disabled }: {
+  kind?: BtnKind; className?: string; label: ReactNode; title: string; body: ReactNode; confirmLabel: string;
+  onConfirm: () => Promise<unknown> | void; disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = async () => {
+    setBusy(true); setError(null);
+    try { await onConfirm(); setOpen(false); } catch (e) { setError(e instanceof Error && e.message ? e.message : "That didn't work. Try again."); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Button kind={kind} className={className} disabled={disabled} onClick={() => { setError(null); setOpen(true); }}>{label}</Button>
+      <Modal open={open} onClose={() => !busy && setOpen(false)} title={title}>
+        <div className="text-[15px] text-text">{body}</div>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button kind="secondary" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
+          <Button busy={busy} onClick={go}>{confirmLabel}</Button>
+        </div>
+      </Modal>
+    </>
+  );
+}

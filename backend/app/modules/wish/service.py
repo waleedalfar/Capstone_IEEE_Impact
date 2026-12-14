@@ -287,6 +287,18 @@ async def set_status(selected_move_id: str, status: str) -> None:
             status=status, closed_at=func.now() if status in ("validated", "abandoned") else None))
 
 
+async def is_latest_step(selected_move_id: str) -> bool:
+    """No later move of the same wish has been picked (abandoned ones don't count)."""
+    async with db.read() as c:
+        s = (await c.execute(select(selected_moves).where(selected_moves.c.id == selected_move_id))).first()
+        if not s:
+            return False
+        later = (await c.execute(select(selected_moves.c.id).where(
+            selected_moves.c.wish_id == s.wish_id, selected_moves.c.step > s.step,
+            selected_moves.c.status != "abandoned"))).first()
+    return later is None
+
+
 async def abandon(user_id: str, selected_move_id: str) -> None:
     async with db.tx() as c:
         s = (await c.execute(select(selected_moves).where(selected_moves.c.id == selected_move_id,

@@ -11,7 +11,9 @@ from fastapi.staticfiles import StaticFiles
 from . import db, policies
 from .config import config
 from .modules.feed import api as feed_api
+from .modules.social import api as social_api
 from .modules.feed.router import router as feed_router
+from .modules.growth import drafts as growth_drafts
 from .modules.growth import service as growth_service
 from .modules.growth.router import router as growth_router
 from .modules.profile.router import router as profile_router
@@ -31,11 +33,13 @@ async def lifespan(app: FastAPI):
     policies.loader.validate_env()
     wish_api.register()
     feed_api.register()
+    social_api.register()
     if config.database_url:
         await policies.refresh(force=True)
         jobs.on_startup("recover-scoring", growth_service.recover_stuck)
         jobs.on_startup("buddy-timeout", growth_service.timeout_sweep)
         jobs.every("buddy-timeout", 3600, growth_service.timeout_sweep)
+        jobs.every("evidence-drafts", 6 * 3600, growth_drafts.cleanup)
         jobs.every("policies", 30, policies.refresh)
         await jobs.start()
     yield

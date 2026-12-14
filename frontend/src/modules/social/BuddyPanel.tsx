@@ -2,7 +2,7 @@
    server: no self-invite, no re-invite, one accepted buddy per role. BUDDY_DISCOVERY (D-35): exact = type the exact
    handle or email; search = mike-branch's "Find user by username": matches appear as you type, each with an Invite button. */
 import { useEffect, useState } from "react";
-import { Button, Chip, ChipRow, ErrorNote, Field, Input, Tag } from "@/components/ui";
+import { Button, Chip, ChipRow, ConfirmButton, ErrorNote, Field, Input, Tag } from "@/components/ui";
 import { ApiError, get, post } from "@/lib/api";
 import { useConfig } from "@/lib/config";
 import { ago } from "@/lib/format";
@@ -57,6 +57,18 @@ export function BuddyPanel({ selectedMoveId, evidenceId, open }: Target & { open
               {b.buddy?.handle && <span className="text-secondary">@{b.buddy.handle}</span>}
               <Tag tone="pro">{b.role}</Tag>
               <Tag tone={b.status === "accepted" ? "growth" : "neutral"}>{b.status === "pending" ? "invited" : b.status}</Tag>
+              {open && (b.status === "pending" || b.status === "accepted") && (
+                <ConfirmButton kind="text" className="ml-auto text-xs" label={b.status === "pending" ? "Cancel invite" : `Remove ${b.role}`}
+                  title={b.status === "pending" ? "Cancel this invite?" : `Remove your ${b.role}?`}
+                  body={b.status === "pending"
+                    ? `${b.buddy?.displayName ?? "They"} won't be able to accept it. You can invite someone else.`
+                    : `${b.buddy?.displayName ?? "They"} stops seeing this work and can't give feedback on it. Feedback they already gave stays. You can invite someone else.`}
+                  confirmLabel={b.status === "pending" ? "Cancel invite" : "Remove"}
+                  onConfirm={async () => {
+                    try { await post(`/api/v1/invitations/${b.invitationId}/revoke`); track("buddy_revoked", { role: b.role, was: b.status }); await load(); }
+                    catch (e) { throw new Error(e instanceof ApiError ? e.message : "Couldn't do that. Try again.", { cause: e }); }
+                  }} />
+              )}
             </li>
           ))}
         </ul>

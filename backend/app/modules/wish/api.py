@@ -13,6 +13,12 @@ async def set_selected_move_status(selected_move_id: str, status: str) -> None:
     await service.set_status(selected_move_id, status)
 
 
+async def is_latest_step(selected_move_id: str) -> bool:
+    """Growth checks this before evidence is withdrawn: withdrawing reopens the move, which only makes sense while it
+    is still the wish's last step."""
+    return await service.is_latest_step(selected_move_id)
+
+
 async def list_selected_moves(user_id: str, status: str | None = None) -> list[dict]:
     return await service.list_selected(user_id, status)
 

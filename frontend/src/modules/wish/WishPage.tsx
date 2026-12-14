@@ -2,12 +2,12 @@
    (MOVES_PER_WISH, NEXT_MOVE_GATE: D-02, D-03). */
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { Button, Chip, ChipRow, ErrorNote, Field, Panel, PanelTitle, Skeleton, Tag, TextArea } from "@/components/ui";
+import { Button, Chip, ChipRow, ConfirmButton, ErrorNote, Field, Panel, PanelTitle, Skeleton, Tag, TextArea } from "@/components/ui";
 import { ApiError, get, post } from "@/lib/api";
 import { useConfig } from "@/lib/config";
 import { STATUS_LABEL } from "@/lib/format";
 import { track } from "@/lib/track";
-import type { Evidence, Move, SelectedSummary, Wish } from "@/lib/types";
+import type { Evidence, EvidenceDraft, Move, SelectedSummary, Wish } from "@/lib/types";
 import { EvidenceCard } from "@/modules/growth/EvidenceCard";
 import { EvidenceForm } from "@/modules/growth/EvidenceForm";
 import { LogEvidenceButton } from "@/modules/growth/LogEvidence";
@@ -75,8 +75,9 @@ function Survey({ wish, path, paidShown }: { wish: Wish; path: SelectedSummary[]
   );
 }
 
-function MoveBlock({ m, focus, onChange }: { m: SelectedSummary; focus: boolean; onChange: () => void }) {
+function MoveBlock({ m, focus, latestStep, onChange }: { m: SelectedSummary; focus: boolean; latestStep: boolean; onChange: () => void }) {
   const [evidence, setEvidence] = useState<Evidence[] | null>(null);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => get<{ evidence: Evidence[] }>(`/api/v1/evidence?selectedMoveId=${m.selectedMoveId}`).then((r) => setEvidence(r.evidence)), [m.selectedMoveId]);
   useEffect(() => { void load(); }, [load, m.status]);
@@ -85,9 +86,19 @@ function MoveBlock({ m, focus, onChange }: { m: SelectedSummary; focus: boolean;
     const t = setInterval(() => { void load(); onChange(); }, 2500);
     return () => clearInterval(t);
   }, [evidence, load, onChange]);
-  const latest = evidence?.[0];
-  const canSubmit = m.status === "active" || m.status === "needs_work";
+  // A move with nothing submitted is In progress. Its evidence form opens on request, or by itself when a saved
+  // draft is waiting (D-56).
+  const canSubmit = m.status === "active";
+  useEffect(() => {
+    if (!canSubmit) return;
+    let live = true;
+    get<{ draft: EvidenceDraft }>(`/api/v1/evidence-drafts?selectedMoveId=${m.selectedMoveId}`)
+      .then(({ draft }) => { if (live && (draft.summary || draft.links.length || draft.files.length)) setAdding(true); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [canSubmit, m.selectedMoveId]);
+  const canDrop = m.status === "active" || m.status === "needs_work";
   const closed = m.status === "abandoned";
+  const changed = () => { setAdding(false); void load(); onChange(); };
   return (
     <div id={`move-${m.selectedMoveId}`} className={`flex flex-col gap-3 rounded-xl border p-5 ${focus ? "border-primary bg-chip-active" : "border-border bg-subpanel"}`}>
       <div className="flex flex-wrap items-start gap-3">
@@ -100,16 +111,28 @@ function MoveBlock({ m, focus, onChange }: { m: SelectedSummary; focus: boolean;
         </div>
         <Tag tone={m.status === "validated" ? "growth" : m.status === "needs_work" ? "impact" : "neutral"}>{STATUS_LABEL[m.status] ?? m.status}</Tag>
       </div>
-      {evidence === null ? <Skeleton className="h-16 w-full" /> : evidence.map((e) => <EvidenceCard key={e.id} e={e} />)}
-      {canSubmit && !closed && <EvidenceForm selectedMoveId={m.selectedMoveId} revisionOf={m.status === "needs_work" ? latest?.id : undefined}
-        tags={{ skillId: m.skillId, activityType: m.activityType, difficulty: m.difficulty }}
-        onSubmitted={() => { void load(); onChange(); }} />}
+      {evidence === null ? <Skeleton className="h-16 w-full" /> : evidence.map((e) => (
+        <EvidenceCard key={e.id} e={e} owner canEdit={latestStep && !closed} onChanged={changed} />
+      ))}
+      {canSubmit && (adding
+        ? <EvidenceForm selectedMoveId={m.selectedMoveId} tags={{ skillId: m.skillId, activityType: m.activityType, difficulty: m.difficulty }}
+            onCancel={() => setAdding(false)} onSubmitted={changed} />
+        : (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-white p-4">
+            <p className="min-w-0 flex-1 text-sm text-secondary">Work on this at your own pace. Add evidence when you're done; your draft saves as you write.</p>
+            <Button kind="secondary" onClick={() => setAdding(true)}>I've done this, add evidence</Button>
+          </div>
+        ))}
       {!closed && <BuddyPanel selectedMoveId={m.selectedMoveId} open={m.status !== "validated"} />}
       {error && <ErrorNote>{error}</ErrorNote>}
-      {canSubmit && (
-        <Button kind="text" className="self-start text-sm" onClick={async () => {
-          try { await post(`/api/v1/selected-moves/${m.selectedMoveId}/abandon`); onChange(); } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't close it."); }
-        }}>Drop this move and pick another</Button>
+      {canDrop && (
+        <ConfirmButton kind="text" className="self-start text-sm" label="Drop this move and pick another" title="Drop this move?"
+          body="The move closes and you pick a different one for this step. Evidence you started for it but didn't submit is discarded."
+          confirmLabel="Drop it" onConfirm={async () => {
+            setError(null);
+            try { await post(`/api/v1/selected-moves/${m.selectedMoveId}/abandon`); onChange(); }
+            catch (e) { throw new Error(e instanceof ApiError ? e.message : "Couldn't close it.", { cause: e }); }
+          }} />
       )}
     </div>
   );
@@ -132,7 +155,7 @@ function PastWork({ wish }: { wish: Wish }) {
       </PanelTitle>
       <p className="mb-3 text-sm text-secondary">Already did something that shows progress toward this wish? Log it here. It counts toward your skills and unlocks, and you can invite a reviewer to confirm it. Your moves stay as they are.</p>
       {items === null ? <Skeleton className="h-16 w-full" /> : items.length === 0 ? null : (
-        <div className="flex flex-col gap-3">{items.map((e) => <EvidenceCard key={e.id} e={e} />)}</div>
+        <div className="flex flex-col gap-3">{items.map((e) => <EvidenceCard key={e.id} e={e} owner onChanged={() => void load()} />)}</div>
       )}
     </Panel>
   );
@@ -168,7 +191,7 @@ export default function WishPage() {
       <Panel>
         <PanelTitle count={moves.length}>Your moves</PanelTitle>
         <div className="flex flex-col gap-4">
-          {moves.map((m) => <MoveBlock key={m.selectedMoveId} m={m} focus={params.get("move") === m.selectedMoveId} onChange={load} />)}
+          {moves.map((m) => <MoveBlock key={m.selectedMoveId} m={m} latestStep={m === last} focus={params.get("move") === m.selectedMoveId} onChange={load} />)}
           {wish.status === "active" && wish.nextOpen && (
             <div className="rounded-xl border border-border bg-white p-5"><Pick key={wish.nextStep} wishId={wish.id} step={wish.nextStep} onLocked={() => void load()} onShown={onShown} /></div>
           )}
@@ -181,9 +204,9 @@ export default function WishPage() {
       <PastWork wish={wish} />
       {policy("SURVEY_SCREENS") === "on" && path.length >= surveyAt && <Survey wish={wish} path={path.slice(0, surveyAt)} paidShown={paidShown} />}
       {wish.status === "active" && (
-        <Button kind="text" className="self-start" onClick={async () => { await post(`/api/v1/wishes/${wish.id}/status`, { status: "completed" }); void load(); }}>
-          Mark this wish complete
-        </Button>
+        <ConfirmButton kind="text" className="self-start" label="Mark this wish complete" title="Mark this wish complete?"
+          body="The wish moves to your completed wishes and no new moves open for it. Your evidence and points stay."
+          confirmLabel="Mark it complete" onConfirm={async () => { await post(`/api/v1/wishes/${wish.id}/status`, { status: "completed" }); void load(); }} />
       )}
     </div>
   );

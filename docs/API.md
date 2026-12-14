@@ -64,13 +64,18 @@ The shape of each contract returned below is in `CONTRACTS.md`.
 |---|---|---|
 | GET | `/catalog` | Careers, skills, opportunities from `data/catalog.json` |
 | GET | `/growth` | Your GrowthState |
-| POST | `/evidence` | Multipart: `selectedMoveId` **or** `wishId`, `artifactType` (link/file/text), `url` or `file` (PDF, DOCX, PPTX, XLSX, TXT, PNG or JPEG, ≤10 MB) or text, `summary`. Returns 202 with the evidence, status `scoring`. For a move, skill, type and difficulty come from the move. With `wishId` it's past work: `skillId` (one you track) is required, `activityType` and `difficulty` are optional, and no move's status changes. |
+| POST | `/evidence` | Multipart (D-56): `selectedMoveId` **or** `wishId`, `summary` (the write-up, required), `links` (repeat, up to `EVIDENCE_MAX_LINKS`), `files` (repeat; PDF, DOCX, PPTX, XLSX, TXT, PNG or JPEG, ≤10 MB each, ≤25 MB in all, up to `EVIDENCE_MAX_FILES`), `fromDraft=true` to include the draft's files, and for a new version `revisionOf` plus `keepItemIds` (the earlier version's files to keep). The older `artifactType`, `url` and `file` fields are still accepted. Returns 202 with the evidence, status `scoring`. For a move, skill, type and difficulty come from the move. With `wishId` it's past work: `skillId` (one you track) is required, `activityType` and `difficulty` are optional, and no move's status changes. A new version marks the earlier one `withdrawn` (with `replacedBy`), and is allowed while `RESUBMIT_UNTIL` says so. |
 | GET | `/evidence?selectedMoveId=&wishId=&pastWork=true` | Your evidence, optionally for one move, one wish, or past work only |
 | GET | `/evidence/{id}` | One evidence item: rubric criteria, feedback, status, points |
-| POST | `/evidence/{id}/revise` | Submit a revision, which creates a new row with `revision_of` |
+| POST | `/evidence/{id}/withdraw` | The owner withdraws evidence that isn't validated or being scored. A move's evidence sends the move back to `active` (D-56). |
+| GET | `/evidence-drafts?selectedMoveId=` or `?wishId=` | Your draft for a move, or for past work toward a wish: `{summary, links, files: [{id, name, size, mime}], updatedAt}` |
+| PUT | `/evidence-drafts` | `{selectedMoveId or wishId, summary, links}`; autosaved by the form |
+| POST | `/evidence-drafts/files` | Multipart `selectedMoveId` or `wishId`, `file`: uploads one file into the draft |
+| DELETE | `/evidence-drafts/files/{fileId}?selectedMoveId=` or `?wishId=` | Removes a file from the draft |
 | POST | `/evidence/{id}/retry-scoring` | Only when the status is `ai_error` |
 | POST | `/evidence/{id}/add-to-profile` | Feature validated evidence as a verified contribution (D-45, when `CONTRIBUTION_FROM_EVIDENCE` isn't off) |
-| GET | `/evidence/{id}/file-url` | 60 s signed link. Allowed for the owner, or the accepted buddy on that move (or on that past-work evidence). |
+| GET | `/evidence/{id}/file-url` | 60 s signed link to the first file. Allowed for the owner, or the accepted buddy on that move (or on that past-work evidence). |
+| GET | `/evidence/{id}/items/{itemId}/file-url` | The same, for any one file of the evidence (`items` in the evidence JSON) |
 | GET | `/score-events` | Your points ledger, newest first |
 | GET | `/integrations/growth-state` | Contract mirror |
 

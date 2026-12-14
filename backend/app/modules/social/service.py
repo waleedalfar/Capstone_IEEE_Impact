@@ -78,6 +78,27 @@ async def _evidence_for(r) -> list[dict]:
     return [ev] if ev else []
 
 
+async def on_evidence_submitted(ev: DomainEvent) -> None:
+    """D-56: when evidence is replaced by a new version, a past-work invitation moves to the new version (a move's
+    buddies already review its latest evidence), and every accepted buddy is told there is something new to review."""
+    old, new, sm_id = ev.refs.get("revisionOf"), ev.refs.get("evidenceId"), ev.refs.get("selectedMoveId")
+    if not old or not new:
+        return
+    async with db.tx() as c:
+        if not sm_id:
+            await c.execute(update(invitations).where(invitations.c.evidence_id == old).values(evidence_id=new))
+        col, target = (invitations.c.selected_move_id, sm_id) if sm_id else (invitations.c.evidence_id, new)
+        buddies = (await c.execute(select(invitations.c.buddy_id).where(col == target, invitations.c.status == "accepted"))).scalars().all()
+        if not buddies:
+            return
+        sub = await _subject(ev.userId, sm_id, None if sm_id else new)
+        owner = (await _profile().handle_cards([ev.userId])).get(ev.userId, {})
+        for b in buddies:
+            bus.publish(DomainEvent(name="EvidenceRevised", userId=str(b), refs={
+                "evidenceId": new, "selectedMoveId": sm_id, "ownerName": owner.get("displayName", "Someone"),
+                "moveTitle": sub["title"] if sub else ""}))
+
+
 async def invite(owner_id: str, selected_move_id: str | None, buddy_handle: str, role: str, message: str | None,
                  evidence_id: str | None = None) -> dict:
     if role not in policies.get("BUDDY_ROLES"):

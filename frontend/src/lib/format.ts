@@ -22,6 +22,6 @@ export const pts = (n: number | null | undefined) => {
 };
 
 export const STATUS_LABEL: Record<string, string> = {
-  active: "To do", evidence_submitted: "Scoring", awaiting_review: "Waiting for review", validated: "Validated",
-  needs_work: "Needs work", abandoned: "Closed", scoring: "Scoring", ai_scored: "Scored", ai_error: "Scoring failed",
+  active: "In progress", evidence_submitted: "Scoring", awaiting_review: "Waiting for review", validated: "Validated",
+  needs_work: "Needs work", abandoned: "Closed", scoring: "Scoring", ai_scored: "Scored", ai_error: "Scoring failed", withdrawn: "Withdrawn",
 };

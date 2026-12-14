@@ -40,6 +40,7 @@
 | The rubric runs on the shared model chain | One model setup with failover for the whole app | T-10 |
 | Files go to private Supabase Storage | Local `uploads/` is wiped on every Render restart | T-09 |
 | Own auth and `users` table removed | One auth | T-04 |
+| One submission holds a write-up, several files and several links; it saves as a server draft; it can be replaced by a new version or withdrawn until validated | Pilot students used links instead of write-ups, feared losing work when leaving the page, and wanted to fix evidence after submitting | D-56 |
 
 ## How other modules use it (`growth/api.py`)
 - `get_growth_state(user_id) -> GrowthState`
@@ -60,6 +61,7 @@ It publishes `EvidenceSubmitted`, `EvidenceScored`, `EvidenceValidated`, `Eviden
 - `VERIFIED_REQUIRES` (D-24)
 - `UNLOCK_MATCH` (D-25)
 - `AI_DIFFICULTY_ADJUST` (D-12)
+- `RESUBMIT_UNTIL`, `EVIDENCE_MAX_FILES`, `EVIDENCE_MAX_LINKS` (D-56)
 - `SKILL_MODEL` (D-08); the taxonomy itself is `data/catalog.json` (D-09)
 - No setting: unlocks are never revoked (D-26); the rubric prompt is fixed at v1 in `growth/rubric.py` (D-48)
 

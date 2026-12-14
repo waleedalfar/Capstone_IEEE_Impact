@@ -106,7 +106,8 @@ async function onboard(p: Page, name: string, handle: string, career: string | {
     await a.getByRole("button", { name: "Show different options" }).click();
     await a.locator("button[aria-pressed]").filter({ hasText: "Fake move" }).nth(1).click();
     await a.getByRole("button", { name: "Lock in move 1" }).click();
-    await a.getByRole("heading", { name: "Show what you did" }).waitFor();
+    await a.getByRole("button", { name: "I've done this, add evidence" }).waitFor();
+    await a.getByText("In progress").first().waitFor();
     const wishUrl = a.url();
     if (policy.SURVEY_SCREENS === "on") {             // D-46: the Wish Engine survey, quick-mode rating only
       await a.getByRole("heading", { name: "How useful is this move for your wish?" }).waitFor();
@@ -116,16 +117,46 @@ async function onboard(p: Page, name: string, handle: string, career: string | {
       await a.getByRole("heading", { name: "How useful is this move for your wish?" }).waitFor({ state: "detached" });
     }
 
-    // ---- Evidence -> rubric -> pending points (Module 3)
-    await a.getByRole("button", { name: "Write it up" }).click();
+    // ---- Evidence -> rubric -> pending points (Module 3). D-56: write-up, two files and a link in one submission,
+    // saved as a draft that survives a reload; then a new version that keeps the files.
+    await a.getByRole("button", { name: "I've done this, add evidence" }).click();
+    await a.getByRole("heading", { name: "Add your evidence" }).waitFor();
+    await a.getByLabel("Write-up").fill("What I did: queried a city open-data table with three SQL queries. What came of it: a chart in a README.");
+    await a.getByLabel("Choose files").setInputFiles([
+      { name: "queries.txt", mimeType: "text/plain", buffer: Buffer.from("SELECT ward, count(*) FROM permits GROUP BY ward;\n") },
+      { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Permits per ward, 2025. Ward 3 is highest.\n") },
+    ]);
+    await a.getByText("notes.txt").waitFor();
+    await a.getByText("queries.txt").waitFor();
+    const linkSaved = a.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/evidence-drafts")
+      && (r.request().postData() ?? "").includes("permits-readme") && r.ok());
+    await a.getByLabel("Link 1").fill("https://example.com/permits-readme");
+    await linkSaved;                                 // the autosave landed
+    await a.getByText("Draft saved").waitFor();
+    await a.reload();
+    await a.getByRole("heading", { name: "Add your evidence" }).waitFor();
+    await a.getByText("queries.txt").waitFor();
+    if (!(await a.getByLabel("Write-up").inputValue()).includes("three SQL queries")) throw new Error("draft write-up was not restored");
     if (policy.MOVE_TAGS_SOURCE === "user") {         // D-11 user: Growth-Validation's tag choices
       await a.getByLabel("Activity type").selectOption("explore");
       await a.getByLabel("Difficulty").selectOption("easy");
     }
-    await a.getByLabel("What you did and what came of it").fill("Queried a city open-data table with three SQL queries and published a chart in a README.");
+    await shot(a, "evidence-form");
     await a.getByRole("button", { name: "Submit evidence" }).click();
     await a.getByText("pending").first().waitFor({ timeout: 20_000 });
+    await a.getByRole("button", { name: "Open queries.txt" }).waitFor();
     await shot(a, "evidence-pending");
+
+    await a.getByRole("button", { name: "Edit and resubmit" }).click();
+    await a.getByRole("heading", { name: "Edit and resubmit" }).waitFor();
+    await a.getByText("Keep notes.txt").waitFor();
+    await a.getByLabel("Write-up").fill("What I did: queried a city open-data table with three SQL queries and checked them against the city's totals. What came of it: a chart in a README. Next: add a second year.");
+    await a.getByRole("button", { name: "Submit new version" }).click();
+    await a.getByRole("heading", { name: "Replace your evidence?" }).waitFor();
+    await a.getByRole("button", { name: "Replace it" }).click();
+    await a.getByText("Replaced", { exact: true }).waitFor({ timeout: 20_000 });
+    await a.getByText("pending").first().waitFor({ timeout: 20_000 });
+    await shot(a, "evidence-new-version");
 
     // ---- User B signs up, then A invites B as reviewer (Module 4)
     const b = await newPage(browser);

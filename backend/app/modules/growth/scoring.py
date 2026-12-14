@@ -174,7 +174,8 @@ def compute(inp: GrowthInputs, rules: ScoringRules, *, provisional_counts: bool,
         skill_defs = inp.career["skills"]
     else:
         skill_defs = [{"id": slug(s), "name": s, "core": False} for s in inp.freeform_skills]
-    finalized = {e["id"] for e in inp.evidence if e["status"] in ("validated", "needs_work")}
+    # Withdrawn evidence (taken back, or replaced by a newer version: D-56) is closed too: its pending points go.
+    finalized = {e["id"] for e in inp.evidence if e["status"] in ("validated", "needs_work", "withdrawn")}
     validated_total = sum(float(r["points"]) for r in inp.ledger if r["kind"] in ("validated", "reversal"))
     effort_total = sum(float(r["points"]) for r in inp.ledger if r["kind"] == "effort")
     pending_total = sum(float(r["points"]) for r in inp.ledger

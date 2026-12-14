@@ -51,6 +51,7 @@ class rules:
     evidence_all = Rule("evidence:all", 100, MIN)
     evidence_ip = Rule("evidence:ip", 30, MIN)
     evidence_user = Rule("evidence:u", 10, MIN)
+    draft_user = Rule("draft:u", 60, MIN)
     resume_all = Rule("resume:all", 30, MIN)
     resume_ip = Rule("resume:ip", 10, MIN)
     resume_user = Rule("resume:u", 3, MIN)

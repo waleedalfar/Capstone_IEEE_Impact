@@ -147,6 +147,18 @@ Your scoring formulas and constants are kept exactly. Base points, difficulty mu
 - **Now:** with the career taxonomy (D-08), the profile's career picker has **Other**, where the student types their career. Their own profile skills are then tracked (as with freeform, "General" if they listed none), and they have no role tier, since that needs a list's core skills. Listed careers work exactly as before.
 - **Setting:** `CAREER_OTHER` = **on** | off (off: a listed career is required, as in your design)
 
+### D-56 Evidence with several files and links, drafts, new versions and withdrawing (new)
+- **Before:** one submission held a write-up plus one link or one file. It couldn't be saved part way, and it could only be revised once it came back as needs work.
+- **Now:**
+  1. One submission holds a write-up plus up to 5 files (10 MB each, 25 MB in all) and up to 3 links. The rubric reads the write-up and the text of every file; links are listed but not opened.
+  2. The write-up and links autosave to a draft on the server, and files upload into it as they are chosen. Drafts untouched for 30 days are deleted.
+  3. Until evidence is validated, the student can submit a new version. The earlier version is marked replaced and its pending points stop counting; nothing in the points ledger is rewritten. Effort points are still once per move (D-21).
+  4. The student can withdraw evidence that isn't validated. Its pending points stop counting, and a move's evidence sends the move back to In progress.
+- **Settings:**
+  - `RESUBMIT_UNTIL` = **validated** | needs_work (needs_work: a new version only after the evidence comes back as needs work, as before)
+  - `EVIDENCE_MAX_FILES` = **5** | 1 to 10
+  - `EVIDENCE_MAX_LINKS` = **3** | 0 to 10
+
 ### D-13 Real reviewers instead of simulated ones
 - **Before:** three fixed reviewer names picked by evidence id, whose rating was computed from the rubric score, so it only repeated it.
 - **Now:**
@@ -250,6 +262,12 @@ Your 14 tests are ported.
 - **Setting:** `PEOPLE_DIRECTORY` = **on** | off (off hides search, profiles and connections)
 - **Note:** this is separate from `BUDDY_DISCOVERY` (D-35), which still controls how you find someone when inviting a buddy to a move.
 
+### Invites follow a new version of evidence, and can be cancelled (D-56, new)
+- **Now:**
+  - When a student submits a new version of evidence (D-56), its accepted buddies get an "Evidence revised" notification (`NOTIFY_DISABLED` can turn it off). Past-work invitations move to the new version; a move's buddies already see its latest evidence.
+  - On a move or past work, the owner can cancel a pending invite or remove an accepted buddy. Both ask for confirmation first, using the existing revoke action. Feedback already given stays.
+- **Setting:** none (follows `RESUBMIT_UNTIL`)
+
 ### Re-invite after a decline
 - **Before and now:** you can't re-invite the same person to the same move, even after they decline. Kept as you built it.
 - **Setting:** `REINVITE_AFTER_DECLINE` = **false** | true
@@ -331,3 +349,4 @@ The app runs with the default in the last column until an owner answers.
 | 2026-11-09 | D-03 | `NEXT_MOVE_GATE` default from validated to submitted: the next move opens once evidence is submitted. Validation still decides points, tiers and unlocks; it no longer holds up the path. | Waleed |
 | 2026-11-17 | D-54 | New: people directory, public profiles and connections (`PEOPLE_DIRECTORY`, default on). Also: evidence can be past work logged against a wish (no move status change, own reviewer invite); locked opportunities carry a how-to-unlock plan (GrowthState 0.2, SocialEvidence 0.2). | Christina Phan |
 | 2026-11-23 | D-08, D-55 | Open to engineering students of any discipline: eight engineering careers added to the catalog; new `CAREER_OTHER` (default on) lets a student type an unlisted career and track their own skills (ProfessionalState 0.2). Wish Engine prompts now address engineering students, not only CS; evidence files may also be slides (.pptx) and spreadsheets (.xlsx). | Waleed |
+| 2026-12-14 | D-56 | Pilot feedback: evidence holds a write-up plus several files and links, saves as a draft, and can be replaced by a new version until validated (`RESUBMIT_UNTIL`) or withdrawn. Moves with nothing submitted show "In progress". Confirmations before dropping a move, completing a wish, withdrawing or replacing evidence, and cancelling an invite or removing a buddy. | Waleed |

@@ -22,7 +22,6 @@ export default function ReviewPage() {
   if (item === null) return <ErrorNote>This review isn't available.</ErrorNote>;
   const reviewer = item.role === "reviewer";
   const ready = reviewer ? rating !== null && confirms !== null : body.trim().length > 0;
-  const openFile = async () => { const r = await get<{ url: string }>(`/api/v1/evidence/${item.evidence!.id}/file-url`); window.open(r.url, "_blank", "noopener"); };
   const submit = async () => {
     setBusy(true); setError(null);
     try {
@@ -37,7 +36,6 @@ export default function ReviewPage() {
       <Panel>
         <p className="mb-4 text-[15px] text-secondary">{item.move?.detail}</p>
         {item.evidence ? <EvidenceCard e={item.evidence} link={false} /> : <p className="text-secondary">No evidence submitted yet.</p>}
-        {item.evidence?.hasFile && <Button kind="secondary" className="mt-3" onClick={openFile}>Open the file</Button>}
       </Panel>
       <Panel>
         {reviewer && <>

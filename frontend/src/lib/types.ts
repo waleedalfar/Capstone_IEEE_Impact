@@ -31,7 +31,12 @@ export type Evidence = {
   artifactType: "link" | "file" | "text"; artifactUrl: string | null; fileName: string | null; hasFile: boolean; summary: string; status: string;
   aiScore: number | null; aiConfidence: number | null; aiFeedback: string | null; aiCriteria: Record<string, number>; finalQuality: number | null;
   peerConfirmed: boolean | null; createdAt: string; finalizedAt: string | null; points: number | null; pendingPoints?: number | null; ownerId?: string;
+  /** D-56: every file and link in this version, and the newer version that replaced it (if any). */
+  items?: EvidenceItem[]; replacedBy?: string | null; revisionOf?: string | null;
 };
+export type EvidenceItem = { id: string; kind: "file" | "link"; url: string | null; fileName: string | null; size: number | null };
+export type DraftFile = { id: string; name: string; size: number; mime: string };
+export type EvidenceDraft = { summary: string; links: string[]; files: DraftFile[]; updatedAt: string | null };
 export type SkillState = { skillId: string; name: string; core: boolean; points: number; pendingPoints: number; tier: Tier; nextTier: Tier | null; nextThreshold: number | null; progress: number; gates: Gate[] };
 /** One requirement for a tier. action says what the user does to meet it; current/target drive a progress bar. */
 export type Gate = { rule: string; met: boolean; action?: "earn_points" | "validate_items" | "hard_item" | "senior_reviewer" | "endorsement" | null; current?: number | null; target?: number | null };

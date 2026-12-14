@@ -102,6 +102,19 @@ class EffortRule:
         return self.name == "per_move_once"
 
 
+@dataclass(frozen=True)
+class ResubmitRule:
+    """D-56: validated = evidence can be replaced by a new version while it is scored, waiting for review, needs work
+    or failed scoring (never while it is being scored, and never once validated); needs_work = only after it comes back
+    as needs work (the integrated app's first rule)."""
+    name: str
+
+    def can_replace(self, status: str) -> bool:
+        if self.name == "needs_work":
+            return status == "needs_work"
+        return status in ("ai_scored", "awaiting_review", "needs_work", "ai_error")
+
+
 # ---- getters -----------------------------------------------------------------------------------------------------
 def validation() -> ValidationStrategy:
     return VALIDATION[loader.get("VALIDATION_MODE")]
@@ -117,3 +130,7 @@ def scoring_rules() -> ScoringRules:
 
 def effort_rule() -> EffortRule:
     return EffortRule(loader.get("EFFORT_RULE"))
+
+
+def resubmit_rule() -> ResubmitRule:
+    return ResubmitRule(loader.get("RESUBMIT_UNTIL"))

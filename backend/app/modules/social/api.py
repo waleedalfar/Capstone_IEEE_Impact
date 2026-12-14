@@ -22,3 +22,10 @@ async def pending_reviews(user_id: str) -> list[dict]:
 
 async def has_buddy(selected_move_id: str) -> bool:
     return await service.has_buddy(selected_move_id)
+
+
+def register() -> None:
+    """D-56: follow evidence that is replaced by a new version."""
+    from ...platform import bus
+
+    bus.subscribe("EvidenceSubmitted", service.on_evidence_submitted)

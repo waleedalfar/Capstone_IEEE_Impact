@@ -117,10 +117,21 @@ The row is created by a trigger when a user signs up.
 **`growth.evidence`** (from Growth-Validation `evidence`)
 - `id`, `user_id fk`, `selected_move_id fk wish.selected_moves`, `revision_of uuid null fk growth.evidence`
 - Scoring inputs, copied from the selected move: `skill_id`, `activity_type`, `difficulty`, `difficulty_final`
-- Artifact: `artifact_type check in (link, file, text)`, `artifact_url`, `storage_path`, `file_mime`, `summary`
+- Artifact: `artifact_type check in (link, file, text)`, `artifact_url`, `storage_path`, `file_mime`, `summary`. Since D-56 the artifact columns hold the first link and first file only; every file and link is in `evidence_items`.
 - `status check in (scoring, ai_scored, awaiting_review, validated, needs_work, ai_error, withdrawn)`
 - Rubric result: `ai_score`, `ai_confidence`, `ai_feedback`, `ai_criteria jsonb` (only the keys relevance, completeness, quality, clarity), `ai_provider`, `ai_model`, `rubric_version`
 - Final: `final_quality`, `peer_confirmed bool`, `rules_version`, `created_at`, `finalized_at`
+
+- A version replaced by a newer one (`revision_of` on the newer row), or withdrawn by its owner, has status `withdrawn`. Its pending points stop counting (D-56).
+
+**`growth.evidence_items`** (D-56): each file and link of one evidence, in order.
+- `id`, `evidence_id fk growth.evidence on delete cascade`, `kind check in (file, link)`, `position`
+- A link: `url`. A file: `storage_path`, `file_name`, `file_mime`, `file_size`, `extracted_text` (what the rubric reads).
+- Existing evidence was copied in by the migration (its one link and one file).
+
+**`growth.evidence_drafts`** (D-56): unsent evidence, one per move, or one per wish for past work.
+- `id`, `user_id fk`, `selected_move_id uuid null`, `wish_id uuid null`, `summary` (up to 4,000 characters), `links jsonb`, `files jsonb` (`[{id, name, mime, size, path, text}]`), `updated_at`
+- Deleted when the evidence is submitted, or after 30 days untouched (with any file no evidence uses).
 
 **`growth.score_events`**: the points ledger (from Growth-Validation). It is append-only.
 - `id`, `user_id fk`
@@ -171,7 +182,7 @@ Both buckets are private and accessed only by the API.
 | Bucket | Contents | Path | Lifetime |
 |---|---|---|---|
 | `resumes` | resume uploads | `{user_id}/{import_id}.{ext}` | deleted right after reading (D-42) |
-| `evidence` | evidence files | `{user_id}/{evidence_id}/{filename}` | kept; read through 60 s signed URLs (D-36) |
+| `evidence` | evidence files | `{user_id}/{evidence_id}/{filename}`; since D-56 `{user_id}/files/{uuid}.{ext}` | kept; read through 60 s signed URLs (D-36). A draft's file no evidence uses is deleted with the draft. |
 
 ## What came from where
 

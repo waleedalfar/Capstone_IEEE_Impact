@@ -62,6 +62,13 @@ POLICIES: tuple[PolicyDef, ...] = (
     P("CAREER_OTHER", "D-55", "growth", "Christina Phan", "bool", True,
       "With the taxonomy skill model, a student whose career isn't in data/catalog.json may type it (Other); their own "
       "profile skills are then tracked, with no role tier. Off: they must pick a listed career.", public=True),
+    P("EVIDENCE_MAX_FILES", "D-56", "growth", "Christina Phan", "int", 5,
+      "Most files in one evidence submission (each up to 10 MB, 25 MB in all).", min=1, max=10, public=True),
+    P("EVIDENCE_MAX_LINKS", "D-56", "growth", "Christina Phan", "int", 3,
+      "Most links in one evidence submission.", min=0, max=10, public=True),
+    P("RESUBMIT_UNTIL", "D-56", "growth", "Christina Phan", "choice", "validated",
+      "Evidence can be replaced with a new version any time until it is validated (validated), or only after it "
+      "comes back as needs work (needs_work).", ("validated", "needs_work"), public=True),
     P("SKILL_MODEL", "D-08", "growth", "Christina Phan", "choice", "taxonomy",
       "Skills come from the career taxonomy in data/catalog.json, or from the user's free-form profile skills.",
       ("taxonomy", "freeform"), public=True),
@@ -115,7 +122,8 @@ POLICIES: tuple[PolicyDef, ...] = (
       "Notification kinds that are switched off.",
       allowed_items=("move_locked", "next_move_ready", "evidence_scored", "evidence_validated", "evidence_needs_work",
                      "tier_reached", "unlock_granted", "buddy_invited", "buddy_accepted", "buddy_declined",
-                     "feedback_received", "profile_completed", "connection_requested", "connection_accepted")),
+                     "feedback_received", "profile_completed", "connection_requested", "connection_accepted",
+                     "evidence_revised")),
     P("WYWA_MODE", "D-39", "feed", "JBarroqu", "choice", "since_last_visit",
       "While You Were Away shows items since the previous visit, or from the last 7 days.",
       ("since_last_visit", "days:7"), public=True),

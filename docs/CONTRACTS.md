@@ -265,12 +265,13 @@ Common fields: `{eventId, schemaVersion, occurredAt, userId, refs}`.
 | ProfileUpdated | profile | `{version}` |
 | MoveSelected | wish | `{wishId, selectedMoveId}` |
 | NextMoveReady | wish | `{wishId, step}` |
-| EvidenceSubmitted | growth | `{evidenceId, selectedMoveId, wishId, pastWork}` (selectedMoveId null for past work) |
+| EvidenceSubmitted | growth | `{evidenceId, selectedMoveId, wishId, pastWork, revisionOf}` (selectedMoveId null for past work; revisionOf set for a new version, D-56) |
 | EvidenceScored | growth | `{evidenceId, aiScore, provisionalPoints}` |
 | EvidenceValidated | growth | `{evidenceId, points, peerConfirmed}` |
 | EvidenceNeedsWork | growth | `{evidenceId}` |
 | TierReached | growth | `{skillId, tier}` |
 | UnlockGranted | growth | `{opportunityId}` |
 | ConnectionRequested / ConnectionAccepted | social | `{connectionId, requesterName or addresseeName, handle}` (sent to the person asked, or to the one who asked) |
+| EvidenceRevised | social | `{evidenceId, selectedMoveId, ownerName, moveTitle}` (sent to each accepted buddy when evidence gets a new version, D-56) |
 | InvitationCreated / Accepted / Declined | social | `{invitationId, selectedMoveId, pastWorkEvidenceId, role}` (one of the two ids is set) (sent to the invitee or owner as relevant) |
 | FeedbackSubmitted | social | `{invitationId, evidenceId, socialEvidenceId}` |

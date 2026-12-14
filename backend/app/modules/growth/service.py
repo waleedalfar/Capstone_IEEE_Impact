@@ -13,9 +13,9 @@ from ... import db, policies
 from ...contracts import DomainEvent, GrowthState, Outcome, SocialEvidence
 from ...llm.errors import LlmUnavailable
 from ...platform import bus, jobs, storage
-from ...platform.textextract import DOCX, PDF, PPTX, TXT, XLSX, extract_text, sniff
-from . import catalog, rubric, scoring
-from .tables import endorsements, evidence, score_events, unlocks
+from ...platform.textextract import DOCX, MAX_TEXT, PDF, PPTX, TXT, XLSX
+from . import catalog, drafts, rubric, scoring
+from .tables import endorsements, evidence, evidence_items, score_events, unlocks
 
 log = logging.getLogger("impact.growth")
 MAX_FILE = 10 * 1024 * 1024
@@ -129,11 +129,15 @@ async def list_evidence(user_id: str, selected_move_id: str | None = None, wish_
                                                      .where(score_events.c.evidence_id.in_(ids), score_events.c.kind.in_(("provisional", "validated")))
                                                      .group_by(score_events.c.evidence_id, score_events.c.kind))).all():
                 pts[(str(eid), kind)] = float(total)
+    items = await _items([str(r.id) for r in rows])
+    newer = await _replaced_by([str(r.id) for r in rows])
     out = []
     for r in rows:
         e = _ev_dict(r)
         pe = public_evidence(e, pts.get((e["id"], "validated")) if e["status"] == "validated" else None)
         pe["pendingPoints"] = pts.get((e["id"], "provisional")) if e["status"] == "awaiting_review" else None
+        pe["items"] = items.get(e["id"], [])
+        pe["replacedBy"] = newer.get(e["id"])
         out.append(pe)
     validated = [e["id"] for e in out if e["status"] == "validated"]
     on = await _profile().evidence_on_profile(user_id, validated) if validated else set()
@@ -185,7 +189,33 @@ async def get_evidence(user_id: str, evidence_id: str, viewer_is_buddy: bool = F
     out = public_evidence(e, float(pts) if e["status"] == "validated" else None)
     out["pendingPoints"] = float(pend) if e["status"] == "awaiting_review" else None
     out["ownerId"] = str(r.user_id)
+    out["items"] = (await _items([evidence_id])).get(evidence_id, [])
+    out["replacedBy"] = (await _replaced_by([evidence_id])).get(evidence_id)
     return out
+
+
+async def _items(evidence_ids: list[str]) -> dict[str, list[dict]]:
+    """D-56: each evidence's files and links, in order (no storage paths or extracted text)."""
+    if not evidence_ids:
+        return {}
+    async with db.read() as c:
+        rows = (await c.execute(select(evidence_items).where(evidence_items.c.evidence_id.in_(evidence_ids))
+                                .order_by(evidence_items.c.position))).all()
+    out: dict[str, list[dict]] = {}
+    for i in rows:
+        out.setdefault(str(i.evidence_id), []).append(
+            {"id": str(i.id), "kind": i.kind, "url": i.url, "fileName": i.file_name, "size": i.file_size})
+    return out
+
+
+async def _replaced_by(evidence_ids: list[str]) -> dict[str, str]:
+    """D-56: the newer version that replaced each evidence, if any."""
+    if not evidence_ids:
+        return {}
+    async with db.read() as c:
+        rows = (await c.execute(select(evidence.c.id, evidence.c.revision_of).where(
+            evidence.c.revision_of.in_(evidence_ids)))).all()
+    return {str(r.revision_of): str(r.id) for r in rows}
 
 
 async def owner_of(evidence_id: str) -> tuple[str, str | None] | None:
@@ -193,6 +223,14 @@ async def owner_of(evidence_id: str) -> tuple[str, str | None] | None:
     async with db.read() as c:
         r = (await c.execute(select(evidence.c.user_id, evidence.c.selected_move_id).where(evidence.c.id == evidence_id))).first()
     return (str(r.user_id), _sid(r.selected_move_id)) if r else None
+
+
+async def item_file_url(evidence_id: str, item_id: str) -> str | None:
+    """A short signed URL for one file of an evidence submission (the caller checks access to the evidence)."""
+    async with db.read() as c:
+        path = (await c.execute(select(evidence_items.c.storage_path).where(
+            evidence_items.c.id == item_id, evidence_items.c.evidence_id == evidence_id))).scalar()
+    return await storage.signed_url("evidence", path) if path else None
 
 
 async def file_url(evidence_id: str) -> str | None:
@@ -211,35 +249,45 @@ async def ledger(user_id: str) -> list[dict]:
 
 
 # ---- submitting -------------------------------------------------------------------------------------------------
-async def submit(user_id: str, selected_move_id: str | None, artifact_type: str, summary: str, url: str | None,
-                 file: tuple[str, bytes] | None, user_tags: dict | None = None, revision_of: str | None = None,
-                 wish_id: str | None = None) -> dict:
-    """Evidence for a selected move, or (no move, a wish id) past work toward that wish."""
+async def submit(user_id: str, selected_move_id: str | None, summary: str, *, links: list[str] | None = None,
+                 files: list[tuple[str, bytes]] | None = None, user_tags: dict | None = None, revision_of: str | None = None,
+                 wish_id: str | None = None, from_draft: bool = False, keep_item_ids: list[str] | None = None) -> dict:
+    """Evidence for a selected move, or (no move, a wish id) past work toward that wish. D-56: a write-up plus up to
+    EVIDENCE_MAX_FILES files and EVIDENCE_MAX_LINKS links: new uploads, the files already in the draft (from_draft),
+    and, for a new version (revision_of), the earlier version's items it keeps (keep_item_ids)."""
     sm = None
     if selected_move_id:
         sm = await _wish().get_selected_move(selected_move_id)
         if not sm or sm.userId != user_id:
             raise GrowthError("Move not found.", 404)
-        if sm.status not in ("active", "needs_work", "evidence_submitted"):
+        open_statuses = ("active", "needs_work", "evidence_submitted", "awaiting_review") if revision_of \
+            else ("active", "needs_work", "evidence_submitted")
+        if sm.status not in open_statuses:
             raise GrowthError("This move already has evidence under review or validated.", 409)
         wish_id = sm.wishId
     elif not wish_id:
         raise GrowthError("Choose the move or the wish this evidence is for.")
     elif not await _wish().get_wish_summary(user_id, wish_id):
         raise GrowthError("Wish not found.", 404)
+    prev = None
     if revision_of:
         async with db.read() as c:
-            prev = (await c.execute(select(evidence.c.user_id, evidence.c.selected_move_id, evidence.c.wish_id)
-                                    .where(evidence.c.id == revision_of))).first()
+            prev = (await c.execute(select(evidence).where(evidence.c.id == revision_of))).first()
+            newer = (await c.execute(select(evidence.c.id).where(evidence.c.revision_of == revision_of))).first()
         if not prev or str(prev.user_id) != user_id or _sid(prev.selected_move_id) != selected_move_id \
                 or (not selected_move_id and _sid(prev.wish_id) != wish_id):
             raise GrowthError("The evidence you're revising wasn't found.", 404)
-    if artifact_type not in ("link", "file", "text"):
-        raise GrowthError("artifactType must be link, file or text.")
+        if newer:
+            raise GrowthError("This evidence already has a newer version.", 409)
+        if not policies.resubmit_rule().can_replace(prev.status):
+            raise GrowthError("This evidence can't be replaced right now." if prev.status != "validated"
+                              else "Validated evidence can't be replaced.", 409)
     if not summary.strip() or len(summary) > 4000:
-        raise GrowthError("Add a summary (up to 4,000 characters).")
-    if artifact_type == "link" and not (url or "").startswith(("https://", "http://")):
-        raise GrowthError("Add a link starting with https://.")
+        raise GrowthError("Add a write-up (up to 4,000 characters).")
+    try:
+        links = drafts.clean_links(links or [])
+    except drafts.DraftError as e:
+        raise GrowthError(str(e), e.status) from None
 
     if sm:
         skill_id, activity, difficulty = sm.move.skillId, sm.move.activityType, sm.move.difficulty
@@ -259,17 +307,34 @@ async def submit(user_id: str, selected_move_id: str | None, artifact_type: str,
         activity = tags.get("activityType") if tags.get("activityType") in rubric_types() else "create"
         difficulty = tags.get("difficulty") if tags.get("difficulty") in ("easy", "moderate", "hard") else "moderate"
 
-    file_text, mime, fname = "", None, None
-    if artifact_type == "file":
-        if not file:
-            raise GrowthError("Attach a file.")
-        fname, data = file
-        if len(data) > MAX_FILE:
-            raise GrowthError("The file is larger than 10 MB.", 413)
-        mime = sniff(data)
-        if mime not in ALLOWED_FILES:
-            raise GrowthError("Upload a PDF, Word, PowerPoint, Excel, text, PNG or JPEG file.")
-        file_text = extract_text(data, mime)
+    # Files: kept from the earlier version, then the draft's, then new uploads (checked before anything is stored).
+    kept = []
+    if keep_item_ids:
+        if not prev:
+            raise GrowthError("Only a new version can keep files from the earlier one.")
+        async with db.read() as c:
+            kept = [dict(i._mapping) for i in (await c.execute(select(evidence_items).where(
+                evidence_items.c.evidence_id == revision_of, evidence_items.c.id.in_(keep_item_ids),
+                evidence_items.c.kind == "file"))).all()]
+        kept = [{"name": i["file_name"] or "file", "mime": i["file_mime"], "size": i["file_size"] or 0,
+                 "path": i["storage_path"], "text": i["extracted_text"] or ""} for i in kept]
+    draft = await drafts.raw(user_id, selected_move_id, None if selected_move_id else wish_id) if from_draft else None
+    from_draft_files = list(draft.files or []) if draft else []
+    files = files or []
+    count = len(kept) + len(from_draft_files) + len(files)
+    if count > policies.get("EVIDENCE_MAX_FILES"):
+        raise GrowthError(f"Add at most {policies.get('EVIDENCE_MAX_FILES')} files.")
+    if sum(f["size"] for f in kept + from_draft_files) + sum(len(d) for _, d in files) > drafts.MAX_TOTAL:
+        raise GrowthError("Files can add up to 25 MB in all.", 413)
+    try:
+        for name, data in files:
+            drafts.check_file(name, data)
+        uploaded = [await drafts.store_file(user_id, name, data) for name, data in files]
+    except drafts.DraftError as e:
+        raise GrowthError(str(e), e.status) from None
+    all_files = kept + from_draft_files + uploaded
+    artifact_type = "file" if all_files else "link" if links else "text"
+    first = all_files[0] if all_files else None
 
     if sm:
         await _wish().set_selected_move_status(selected_move_id, "evidence_submitted")
@@ -277,24 +342,72 @@ async def submit(user_id: str, selected_move_id: str | None, artifact_type: str,
         ev_id = (await c.execute(evidence.insert().values(
             user_id=user_id, selected_move_id=selected_move_id, wish_id=wish_id, revision_of=revision_of, skill_id=skill_id,
             activity_type=activity, difficulty=difficulty, artifact_type=artifact_type,
-            artifact_url=url if artifact_type == "link" else None, file_name=(fname or "")[:200] or None, file_mime=mime,
+            artifact_url=links[0] if links else None, storage_path=first["path"] if first else None,
+            file_name=first["name"] if first else None, file_mime=first["mime"] if first else None,
             summary=summary.strip(), status="scoring", rules_version=policies.scoring_rules().version,
         ).returning(evidence.c.id))).scalar_one()
         ev_id = str(ev_id)
+        rows = [{"evidence_id": ev_id, "kind": "file", "position": n, "storage_path": f["path"], "file_name": f["name"],
+                 "file_mime": f["mime"], "file_size": f["size"], "extracted_text": f.get("text") or None}
+                for n, f in enumerate(all_files)]
+        rows += [{"evidence_id": ev_id, "kind": "link", "position": len(all_files) + n, "url": u, "storage_path": None,
+                  "file_name": None, "file_mime": None, "file_size": None, "extracted_text": None} for n, u in enumerate(links)]
+        for row in rows:
+            row.setdefault("url", None)
+        if rows:
+            await c.execute(evidence_items.insert(), rows)
+        if prev:
+            # The earlier version is withdrawn: its pending points stop counting (scoring treats it as closed).
+            await c.execute(update(evidence).where(evidence.c.id == revision_of).values(status="withdrawn"))
+        await drafts.discard(c, user_id, selected_move_id, None if selected_move_id else wish_id)
         bus.publish(DomainEvent(name="EvidenceSubmitted", userId=user_id,
                                 refs={"evidenceId": ev_id, "selectedMoveId": selected_move_id, "wishId": wish_id,
-                                      "pastWork": sm is None}))
-    if file:
-        path = f"{user_id}/{ev_id}/{ALLOWED_FILES[mime]}"
-        try:
-            await storage.upload("evidence", path, file[1], mime)
-            async with db.tx() as c:
-                await c.execute(update(evidence).where(evidence.c.id == ev_id).values(storage_path=path))
-        except storage.StorageError:
-            log.exception("evidence upload failed for %s", ev_id)
-    rubric_text = summary.strip() + (f"\n\nExtracted file text:\n{file_text}" if file_text else "")
-    jobs.enqueue(f"rubric:{ev_id}", lambda: run_scoring(ev_id, rubric_text))
+                                      "pastWork": sm is None, "revisionOf": revision_of}))
+    jobs.enqueue(f"rubric:{ev_id}", lambda: run_scoring(ev_id))
     return (await get_evidence(user_id, ev_id)) or {"id": ev_id}
+
+
+async def rubric_text(evidence_id: str) -> str:
+    """What the rubric reads: the write-up, the links, then each file's text, within MAX_TEXT in all."""
+    async with db.read() as c:
+        summary = (await c.execute(select(evidence.c.summary).where(evidence.c.id == evidence_id))).scalar() or ""
+        items = (await c.execute(select(evidence_items).where(evidence_items.c.evidence_id == evidence_id)
+                                 .order_by(evidence_items.c.position))).all()
+    parts = [summary.strip()]
+    urls = [i.url for i in items if i.kind == "link"]
+    if urls:
+        parts.append("Links (not opened): " + ", ".join(urls))
+    budget = MAX_TEXT
+    for i in items:
+        if i.kind == "file" and i.extracted_text and budget > 0:
+            chunk = i.extracted_text[:budget]
+            budget -= len(chunk)
+            parts.append(f"Extracted text of {i.file_name or 'a file'}:\n{chunk}")
+        elif i.kind == "file":
+            parts.append(f"Attached file {i.file_name or ''} ({i.file_mime or 'unknown type'}): no readable text.")
+    return "\n\n".join(parts)
+
+
+async def withdraw(user_id: str, evidence_id: str) -> dict:
+    """D-56: the owner takes evidence back before it is validated. Its pending points stop counting, and a move's
+    evidence reopens the move ("In progress") so new evidence can be submitted."""
+    async with db.read() as c:
+        r = (await c.execute(select(evidence).where(evidence.c.id == evidence_id, evidence.c.user_id == user_id))).first()
+        newer = (await c.execute(select(evidence.c.id).where(evidence.c.revision_of == evidence_id))).first()
+    if not r:
+        raise GrowthError("Not found.", 404)
+    if r.status == "validated":
+        raise GrowthError("Validated evidence can't be withdrawn.", 409)
+    if r.status in ("scoring", "withdrawn") or newer:
+        raise GrowthError("This evidence can't be withdrawn right now." if r.status == "scoring" else "Already withdrawn.", 409)
+    sm_id = _sid(r.selected_move_id)
+    if sm_id:
+        if not await _wish().is_latest_step(sm_id):
+            raise GrowthError("You've already picked a later move for this wish, so this evidence stays.", 409)
+        await _wish().set_selected_move_status(sm_id, "active")
+    async with db.tx() as c:
+        await c.execute(update(evidence).where(evidence.c.id == evidence_id).values(status="withdrawn"))
+    return await get_evidence(user_id, evidence_id)
 
 
 def rubric_types() -> tuple:
@@ -309,16 +422,18 @@ async def retry_scoring(user_id: str, evidence_id: str) -> dict:
         if r.status != "ai_error":
             raise GrowthError("Only evidence whose scoring failed can be retried.", 409)
         await c.execute(update(evidence).where(evidence.c.id == evidence_id).values(status="scoring"))
-    jobs.enqueue(f"rubric:{evidence_id}", lambda: run_scoring(evidence_id, r.summary))
+    jobs.enqueue(f"rubric:{evidence_id}", lambda: run_scoring(evidence_id))
     return await get_evidence(user_id, evidence_id)
 
 
 # ---- scoring and finalising -------------------------------------------------------------------------------------
-async def run_scoring(evidence_id: str, text: str) -> None:
+async def run_scoring(evidence_id: str, text: str | None = None) -> None:
     async with db.read() as c:
         r = (await c.execute(select(evidence).where(evidence.c.id == evidence_id))).first()
     if not r or r.status != "scoring":
         return
+    if text is None:
+        text = await rubric_text(evidence_id)
     e = _ev_dict(r)
     sm, title, career_id, wish_id = await _context(e)
     skill_name = _skill_name(career_id, e["skill_id"])
@@ -481,9 +596,9 @@ async def timeout_sweep() -> None:
 async def recover_stuck() -> None:
     """Startup: evidence left in 'scoring' by a restart is scored again."""
     async with db.read() as c:
-        rows = (await c.execute(select(evidence.c.id, evidence.c.summary).where(evidence.c.status == "scoring"))).all()
+        rows = (await c.execute(select(evidence.c.id).where(evidence.c.status == "scoring"))).all()
     for r in rows:
-        jobs.enqueue(f"rubric:{r.id}", lambda r=r: run_scoring(str(r.id), r.summary))
+        jobs.enqueue(f"rubric:{r.id}", lambda r=r: run_scoring(str(r.id)))
 
 
 async def endorse(user_id: str, skill_id: str, tier: str, note: str | None) -> None:

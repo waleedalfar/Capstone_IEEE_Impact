@@ -75,9 +75,9 @@ export function LogEvidenceButton({ kind = "primary", className = "", label = "L
     return () => d?.removeEventListener("close", onClose);
   }, []);
 
-  /** A move marked "needs work" gets a revision of its latest evidence, as on the move page. */
-  const revisionOf = (m: SelectedSummary) => m.status === "needs_work"
-    ? data?.evidence.filter((e) => e.selectedMoveId === m.selectedMoveId).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id
+  /** A move marked "needs work" gets a new version of its latest evidence, as on the move page (D-56). */
+  const reviseOf = (m: SelectedSummary) => m.status === "needs_work"
+    ? data?.evidence.filter((e) => e.selectedMoveId === m.selectedMoveId && e.status !== "withdrawn").sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
     : undefined;
 
   const subtitle = done ? "Submitted." : picked?.kind === "move" ? "Show what you did for this move."
@@ -126,7 +126,7 @@ export function LogEvidenceButton({ kind = "primary", className = "", label = "L
                   <Button kind="text" className="text-xs" onClick={() => setPicked(null)}>Change</Button>
                 </div>
                 {picked.kind === "move" ? (
-                  <EvidenceForm key={picked.move.selectedMoveId} selectedMoveId={picked.move.selectedMoveId} revisionOf={revisionOf(picked.move)}
+                  <EvidenceForm key={picked.move.selectedMoveId} selectedMoveId={picked.move.selectedMoveId} revise={reviseOf(picked.move)}
                     tags={{ skillId: picked.move.skillId, activityType: picked.move.activityType, difficulty: picked.move.difficulty }}
                     onSubmitted={(e) => { setDone(e); onLogged?.(); }} />
                 ) : data.skills.length === 0 ? (
