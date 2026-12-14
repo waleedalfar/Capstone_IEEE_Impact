@@ -1,4 +1,5 @@
 """Wish routes (docs/API.md, Module 2). From the Wish Engine's routes/student.py, keyed by the signed-in user."""
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Request
@@ -10,7 +11,7 @@ from ...platform.auth import CurrentUser, User
 from ...platform.http import UUID_RE, err, ok, parse, read_json
 from ...platform.rate_limit import limited, rules
 from ...platform.security import client_ip
-from . import service
+from . import chat, service
 from .engine.wishes import wishes as starter_wishes
 from .vocab import Archetype, Domain, Focus
 
@@ -206,6 +207,57 @@ async def integration(sm_id: str, user: CurrentUser = User):
     if not sm or sm.userId != user.id:
         return err("not found", 404)
     return sm.model_dump(mode="json")
+
+
+# ---- guided chat (D-57) -----------------------------------------------------------------------------------------
+class ChatBody(BaseModel):
+    wishId: str | None = Field(default=None, pattern=UUID_RE)
+    stage: str = Field(pattern=r"^(wish|why|questions|moves|evidence)$")
+    message: str = Field(min_length=1, max_length=chat.MAX_MESSAGE)
+    wishText: str | None = Field(default=None, max_length=500)
+
+
+@router.get("/chat")
+async def chat_history(wishId: str | None = None, user: CurrentUser = User):
+    if wishId and not re.fullmatch(UUID_RE, wishId):
+        return err("Malformed id.")
+    return ok(messages=_j(await chat.history(user.id, wishId)))
+
+
+@router.post("/chat")
+async def chat_ask(req: Request, user: CurrentUser = User):
+    if rl := limited((rules.model_ip, client_ip(req)), (rules.model_user, user.id), (rules.model_all, "all")):
+        return rl
+    p = parse(ChatBody, await read_json(req, 4096))
+    if isinstance(p, JSONResponse):
+        return p
+    try:
+        return ok(**_j(await chat.ask(user.id, p.wishId, p.stage, p.message, p.wishText)))
+    except chat.ChatError as e:
+        return _e(e)
+
+
+class CoachBody(BaseModel):
+    selectedMoveId: str | None = Field(default=None, pattern=UUID_RE)
+    wishId: str | None = Field(default=None, pattern=UUID_RE)
+    summary: str = Field(min_length=1, max_length=4000)
+    files: int = Field(default=0, ge=0, le=10)
+    links: int = Field(default=0, ge=0, le=10)
+
+
+@router.post("/chat/evidence-check")
+async def chat_coach(req: Request, user: CurrentUser = User):
+    if rl := limited((rules.model_ip, client_ip(req)), (rules.model_user, user.id), (rules.model_all, "all")):
+        return rl
+    p = parse(CoachBody, await read_json(req, 16_384))
+    if isinstance(p, JSONResponse):
+        return p
+    if bool(p.selectedMoveId) == bool(p.wishId):
+        return err("Send selectedMoveId for a move, or wishId for past work.")
+    try:
+        return ok(check=await chat.coach(user.id, p.selectedMoveId, p.wishId, p.summary, p.files, p.links))
+    except chat.ChatError as e:
+        return _e(e)
 
 
 def _j(x):

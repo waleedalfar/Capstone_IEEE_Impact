@@ -121,6 +121,17 @@ These come from merging five separate apps into one. They aren't up for per-modu
 - **Now:** you can have any number of active wishes, each with at most one open move.
 - **Setting:** `MAX_ACTIVE_WISHES` = **0 (unlimited)** | any number
 
+### D-57 Guided chat (new)
+- **Before:** the wish, the "why" and the three questions were separate screens, and there was nowhere to ask what a move meant.
+- **Now:**
+  1. The same steps run as a conversation: each step is the guide's message and each answer is the student's. Earlier answers stay on screen and can be changed. Steps, saved data and analytics are unchanged.
+  2. Students can type a question (up to 500 characters) about their wish, their moves or their evidence. The model only judges whether it is in scope and phrases a short answer in strict JSON. An out-of-scope question gets a fixed reply written by the server, never model text. The guide never writes a move (moves still come only from the move generator, D-29) and never writes evidence.
+  3. In the evidence form, "Check my write-up" lists what is missing and questions the write-up could answer. It has no field for prose, so it can't write the write-up.
+  4. Questions and replies are stored in `wish.chat_messages`, including out-of-scope ones, so the team can see what students try to ask.
+- **Settings:**
+  - `WISH_CHAT` = **on** | off (off: the separate screens, as in the Wish Engine)
+  - `CHAT_FREE_TEXT` = **true** | false (false: buttons only, no questions and no write-up check)
+
 ---
 
 ## Module 3: Activity, Evidence & Growth (Christina Phan)
@@ -350,3 +361,4 @@ The app runs with the default in the last column until an owner answers.
 | 2026-11-17 | D-54 | New: people directory, public profiles and connections (`PEOPLE_DIRECTORY`, default on). Also: evidence can be past work logged against a wish (no move status change, own reviewer invite); locked opportunities carry a how-to-unlock plan (GrowthState 0.2, SocialEvidence 0.2). | Christina Phan |
 | 2026-11-23 | D-08, D-55 | Open to engineering students of any discipline: eight engineering careers added to the catalog; new `CAREER_OTHER` (default on) lets a student type an unlisted career and track their own skills (ProfessionalState 0.2). Wish Engine prompts now address engineering students, not only CS; evidence files may also be slides (.pptx) and spreadsheets (.xlsx). | Waleed |
 | 2026-12-14 | D-56 | Pilot feedback: evidence holds a write-up plus several files and links, saves as a draft, and can be replaced by a new version until validated (`RESUBMIT_UNTIL`) or withdrawn. Moves with nothing submitted show "In progress". Confirmations before dropping a move, completing a wish, withdrawing or replacing evidence, and cancelling an invite or removing a buddy. | Waleed |
+| 2026-12-14 | D-57 | Pilot feedback: the Wish Engine intake runs as a guided chat (`WISH_CHAT`, default on). Students can ask the guide about their wish, moves and evidence, and have it check a write-up (`CHAT_FREE_TEXT`, default true). It answers in scope only and never writes moves or evidence. | Waleed |

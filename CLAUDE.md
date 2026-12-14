@@ -62,7 +62,7 @@ This codebase was started from the `wish-engine` branch. The other modules were 
 - `llm/`: the shared model chain.
 - `contracts/`, `policies/` (`scoring/rules.py` holds Growth-Validation's constants as v1.0 and v1.1).
 - `modules/{profile,wish,growth,social,feed}/`: `router.py`, `api.py`, `service.py`, `tables.py`, plus:
-  - `wish/movegen.py`, `wish/prompts/`
+  - `wish/movegen.py`, `wish/chat.py` (the guide, D-57), `wish/prompts/`
   - `growth/scoring.py` (pure), `growth/rubric.py`, `growth/catalog.py`
   - `profile/resume.py`
   - `feed/next_move.py`

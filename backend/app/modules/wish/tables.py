@@ -62,3 +62,21 @@ selected_moves = Table(
     Column("closed_at", DateTime(timezone=True)),
     schema="wish",
 )
+
+# D-57: the guided chat's free-text questions and replies.
+chat_messages = Table(
+    "chat_messages", metadata,
+    Column("id", Uuid, primary_key=True, server_default=text("gen_random_uuid()")),
+    Column("user_id", Uuid, nullable=False),
+    Column("wish_id", Uuid),
+    Column("role", Text, nullable=False),
+    Column("stage", Text, nullable=False),
+    Column("body", Text, nullable=False),
+    Column("in_scope", Boolean),
+    Column("action", Text),
+    Column("provider", Text),
+    Column("model", Text),
+    Column("prompt_version", Text),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=now),
+    schema="wish",
+)

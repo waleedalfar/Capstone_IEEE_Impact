@@ -53,6 +53,9 @@ The shape of each contract returned below is in `CONTRACTS.md`.
 | POST | `/questions` | `{wishText, type, focus, domains, why?, prior}`. Three follow-up questions: model, with the fixed set as fallback |
 | POST | `/wishes/{id}/options` | `{step, rerollIndex?, rejectedMoveIds?, rejectReason?}`. The server builds the prompt from the stored wish, the profile (D-06), earlier outcomes (D-07) and everything already shown for this step. Returns `{moves[], meta, skills}`. 409 if this step isn't open (D-03), 503 if every model failed. |
 | POST | `/wishes/{id}/select` | `{moveId, msSinceShown?, shownMoveIds?, rejectedBefore?}`. Returns SelectedMove. |
+| GET | `/chat?wishId=` | Your questions to the guide and its replies for one wish (D-57) |
+| POST | `/chat` | `{wishId?, stage: wish\|why\|questions\|moves\|evidence, message (≤500), wishText?}`. Returns `{messages: [student, guide]}`. Out of scope: the guide's reply is the server's fixed text, `inScope: false`. Model rate limits apply. |
+| POST | `/chat/evidence-check` | `{selectedMoveId or wishId, summary, files, links}`. Returns `{check: {missing: [], questions: []}}`, never prose. 403 when `CHAT_FREE_TEXT` is false. |
 | GET | `/selected-moves?status=` | Your selected moves |
 | GET | `/selected-moves/{id}` | One SelectedMove |
 | POST | `/selected-moves/{id}/abandon` | Give up on a move. The step reopens. |

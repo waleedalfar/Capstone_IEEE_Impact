@@ -115,6 +115,21 @@ class ResubmitRule:
         return status in ("ai_scored", "awaiting_review", "needs_work", "ai_error")
 
 
+@dataclass(frozen=True)
+class WishChat:
+    """D-57: the Wish Engine intake as a guided chat (WISH_CHAT), and whether students can type questions to the guide
+    and have it check an evidence write-up (CHAT_FREE_TEXT). The guide only answers in scope and never writes moves or
+    evidence."""
+    mode: str
+    free_text_on: bool
+
+    def enabled(self) -> bool:
+        return self.mode == "on"
+
+    def free_text(self) -> bool:
+        return self.free_text_on
+
+
 # ---- getters -----------------------------------------------------------------------------------------------------
 def validation() -> ValidationStrategy:
     return VALIDATION[loader.get("VALIDATION_MODE")]
@@ -134,3 +149,7 @@ def effort_rule() -> EffortRule:
 
 def resubmit_rule() -> ResubmitRule:
     return ResubmitRule(loader.get("RESUBMIT_UNTIL"))
+
+
+def wish_chat() -> WishChat:
+    return WishChat(loader.get("WISH_CHAT"), bool(loader.get("CHAT_FREE_TEXT")))

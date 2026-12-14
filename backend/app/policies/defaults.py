@@ -58,6 +58,12 @@ POLICIES: tuple[PolicyDef, ...] = (
       "Show the Wish Engine study's usefulness rating after a move is locked.", ("off", "on"), public=True),
     P("MAX_ACTIVE_WISHES", "D-53", "wish", "Waleed", "int", 0, "Most active wishes per user (0 = unlimited).",
       min=0, max=50, public=True),
+    P("WISH_CHAT", "D-57", "wish", "Waleed", "choice", "on",
+      "The Wish Engine intake runs as a guided chat (on) or as the separate screens (off). Steps and analytics are the "
+      "same either way.", ("on", "off"), public=True),
+    P("CHAT_FREE_TEXT", "D-57", "wish", "Waleed", "bool", True,
+      "Students can type questions to the guide about their wish, moves and evidence (answered in scope only, with a "
+      "fixed reply otherwise), and ask it to check an evidence write-up. Off: buttons only.", public=True),
     # Module 3: Activity, Evidence & Growth (Christina Phan)
     P("CAREER_OTHER", "D-55", "growth", "Christina Phan", "bool", True,
       "With the taxonomy skill model, a student whose career isn't in data/catalog.json may type it (Other); their own "

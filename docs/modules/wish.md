@@ -35,6 +35,7 @@
 | Moves prompt `moves.v7`: every move has `doneWhen`, must be concrete enough to start today, and `cost: paid` means the student spends money | Pilot (Dec 2026): moves felt vague, students thought they had to do all three, and "Paid" read as "you get paid" | SelectedMove 0.2 |
 | Move cards say "Costs money" instead of "Paid", explain each label, and say "You only do the one you pick" | Same pilot feedback | |
 | Follow-up questions are written ahead: for the bare wish once it is saved, and with the student's "why" when they pause typing. Every question has "None of these", "Type my own answer" and Back, and answers are disabled for 400 ms after a question appears | Pilot: the questionnaire was slow, a student picked an answer by accident while it loaded and couldn't go back, and wanted a "none apply" option | |
+| The intake runs as a guided chat, and students can ask the guide about their wish, moves and evidence (in scope only, fixed reply otherwise, stored in `wish.chat_messages`); the evidence form can check a write-up for gaps (`chat.v1`, `coach.v1`) | Pilot: students wanted the Wish Engine to feel like a conversation and to ask what moves meant, but it must not become a general chatbot or write their evidence | D-57 |
 | `generated_moves` becomes `wish.moves` (every option shown) and `wish.selected_moves` (the picks) | SelectedMove is a stored contract now | DATA_MODEL |
 
 ## How other modules use it (`wish/api.py`)
@@ -63,6 +64,7 @@ It publishes `MoveSelected` and `NextMoveReady`.
 - `MOVE_TAGS_SOURCE` (D-11)
 - `SKILL_MODEL` (D-08)
 - `SURVEY_SCREENS` (D-46)
+- `WISH_CHAT`, `CHAT_FREE_TEXT` (D-57)
 - the `LLM_PROVIDER` environment variable picks the model chain (T-10); it is configuration, not a policy
 
 ## Tests

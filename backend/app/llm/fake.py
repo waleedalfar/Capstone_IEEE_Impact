@@ -73,7 +73,14 @@ async def generate(system: str, user: str, schema: dict, temperature: float | No
     if isinstance(out, dict) and "moves" in out:
         m = re.search(r"Set \"step\" to (\d)", user)
         out = _fix_moves(out, int(m.group(1)) if m else 1, user)
-    if isinstance(out, dict) and "questions" in out:
+    if isinstance(out, dict) and "inScope" in out:
+        # The guided chat (D-57): a question marked "(off-topic)" is out of scope, anything else gets a short answer.
+        off = "(off-topic)" in user.lower()
+        out = {"inScope": not off, "reply": "" if off else "This move gets you a first result this week; start with the smallest part.",
+               "action": "none" if off else "explain_move"}
+    elif isinstance(out, dict) and "missing" in out:
+        out = {"missing": ["what came of the work"], "questions": ["What did you find out when you finished?"]}
+    elif isinstance(out, dict) and "questions" in out:
         for i, q in enumerate(out["questions"]):
             q["question"] = f"Fake question {i + 1}?"
             q["answers"] = [f"Answer {i + 1}.{j}" for j in range(3)]

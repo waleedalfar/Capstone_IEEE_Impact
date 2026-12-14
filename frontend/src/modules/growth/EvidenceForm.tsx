@@ -6,7 +6,7 @@
    (revise) starts from that version and can keep its files. */
 import { useEffect, useRef, useState } from "react";
 import { Button, ConfirmButton, ErrorNote, Field, Input, Select, TextArea } from "@/components/ui";
-import { api, ApiError, get, put, upload } from "@/lib/api";
+import { api, ApiError, get, post, put, upload } from "@/lib/api";
 import { useConfig } from "@/lib/config";
 import { track } from "@/lib/track";
 import type { DraftFile, Evidence, EvidenceDraft } from "@/lib/types";
@@ -62,6 +62,10 @@ export function EvidenceForm({ selectedMoveId, wishId, skillChoices, revise, tag
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const lastSaved = useRef("");
+  // D-57: the guide checks the write-up and says what is missing; it never writes any of it.
+  const [check, setCheck] = useState<{ missing: string[]; questions: string[] } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const canCheck = policy("CHAT_FREE_TEXT") !== false;
 
   // Load the draft. A new version with an empty draft starts from the version it replaces.
   useEffect(() => {
@@ -128,6 +132,16 @@ export function EvidenceForm({ selectedMoveId, wishId, skillChoices, revise, tag
     catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't remove that file."); }
   };
 
+  const runCheck = async () => {
+    setChecking(true); setError(null);
+    try {
+      const r = await post<{ check: { missing: string[]; questions: string[] } }>("/api/v1/chat/evidence-check",
+        { selectedMoveId, wishId: selectedMoveId ? undefined : wishId, summary: summary.trim(), files: fileCount, links: cleanLinks.length });
+      setCheck(r.check);
+      track("evidence_checked", { missing: r.check.missing.length, past_work: pastWork });
+    } catch (e) { setError(e instanceof ApiError ? e.message : "The check isn't available right now. You can still submit."); } finally { setChecking(false); }
+  };
+
   const badLink = cleanLinks.find((l) => !isUrl(l));
   const ready = loaded && summary.trim() && !badLink && uploading === 0 && (!pastWork || t.skillId);
 
@@ -175,6 +189,21 @@ export function EvidenceForm({ selectedMoveId, wishId, skillChoices, revise, tag
         <TextArea rows={5} maxLength={4000} value={summary} disabled={!loaded} aria-label="Write-up"
           placeholder={"What I did: ...\nWhat came of it: ...\nWhat I'd do next: ..."} onChange={(e) => setSummary(e.target.value)} />
       </Field>
+      {canCheck && (
+        <div className="flex flex-col gap-2">
+          <Button kind="text" className="self-start text-sm" busy={checking} disabled={summary.trim().length < 10} onClick={runCheck}>Check my write-up</Button>
+          {check && (
+            <div className="rounded-lg bg-subpanel p-3 text-sm text-text" aria-live="polite">
+              {check.missing.length > 0
+                ? <><p className="font-semibold text-navy">Not covered yet</p><ul className="mb-2 list-disc pl-5">{check.missing.map((m) => <li key={m}>{m}</li>)}</ul></>
+                : <p className="mb-1 font-semibold text-navy">It covers the basics.</p>}
+              <p className="font-semibold text-navy">Questions your write-up could answer</p>
+              <ul className="list-disc pl-5">{check.questions.map((q) => <li key={q}>{q}</li>)}</ul>
+              <p className="mt-2 text-xs text-secondary">The check doesn't score your evidence or write it for you. Submit whenever you're ready.</p>
+            </div>
+          )}
+        </div>
+      )}
 
       <section className="flex flex-col gap-2">
         <h4 className="text-sm font-bold text-navy">Files <span className="font-normal text-secondary">(optional, up to {maxFiles}, 10 MB each)</span></h4>

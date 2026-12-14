@@ -62,7 +62,7 @@ async function onboard(p: Page, name: string, handle: string, career: string | {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true });
   try {
     policy = (await (await fetch(`${base}/api/v1/config`)).json()).policies ?? {};
-    console.log(`policies: BUDDY_DISCOVERY=${policy.BUDDY_DISCOVERY} SURVEY_SCREENS=${policy.SURVEY_SCREENS} MOVE_TAGS_SOURCE=${policy.MOVE_TAGS_SOURCE} CONTRIBUTION_FROM_EVIDENCE=${policy.CONTRIBUTION_FROM_EVIDENCE}`);
+    console.log(`policies: BUDDY_DISCOVERY=${policy.BUDDY_DISCOVERY} SURVEY_SCREENS=${policy.SURVEY_SCREENS} MOVE_TAGS_SOURCE=${policy.MOVE_TAGS_SOURCE} CONTRIBUTION_FROM_EVIDENCE=${policy.CONTRIBUTION_FROM_EVIDENCE} WISH_CHAT=${policy.WISH_CHAT}`);
     // ---- User A: password sign-up and onboarding (Module 1)
     const a = await newPage(browser);
     await a.goto(`${base}/`);
@@ -83,6 +83,16 @@ async function onboard(p: Page, name: string, handle: string, career: string | {
     await a.getByRole("button", { name: "Continue" }).click();
     await a.getByRole("heading", { name: "A bit of context" }).waitFor();
     await a.getByLabel("Why do you want this?").fill("I want real experience before I graduate");
+    const chat = policy.WISH_CHAT !== "off";
+    if (chat) {                                       // D-57: the guide answers in scope, and refuses the rest
+      await a.getByLabel("Ask the guide a question").fill("Why do you ask why I want this?");
+      await a.getByRole("button", { name: "Ask", exact: true }).click();
+      await a.getByText("start with the smallest part").waitFor();
+      await a.getByLabel("Ask the guide a question").fill("Write my cover letter for me (off-topic)");
+      await a.getByRole("button", { name: "Ask", exact: true }).click();
+      await a.getByText("I can only help with your wish, your moves and your evidence").waitFor();
+      await shot(a, "chat");
+    }
     await a.getByRole("button", { name: "Continue" }).click();
     // Pilot fixes: Back to change an answer, "None of these", and a typed answer.
     await a.getByText("Question 1 of 3").waitFor();
@@ -96,6 +106,7 @@ async function onboard(p: Page, name: string, handle: string, career: string | {
     await a.getByLabel("Your answer").fill("About ten hours a week");
     await a.getByRole("button", { name: "Next", exact: true }).click();
     await a.getByText("Question 3 of 3").waitFor();
+    if (chat) await a.getByText("You answered question 2").waitFor();
     await a.locator("main button.min-h-14").nth(0).click();
     await a.getByRole("heading", { name: "Pick your first move" }).waitFor();
     await a.locator("button[aria-pressed]").filter({ hasText: "Fake move" }).first().waitFor();
@@ -122,6 +133,10 @@ async function onboard(p: Page, name: string, handle: string, career: string | {
     await a.getByRole("button", { name: "I've done this, add evidence" }).click();
     await a.getByRole("heading", { name: "Add your evidence" }).waitFor();
     await a.getByLabel("Write-up").fill("What I did: queried a city open-data table with three SQL queries. What came of it: a chart in a README.");
+    if (policy.CHAT_FREE_TEXT !== false) {            // D-57: the check points out gaps, never writes
+      await a.getByRole("button", { name: "Check my write-up" }).click();
+      await a.getByText("Not covered yet").waitFor();
+    }
     await a.getByLabel("Choose files").setInputFiles([
       { name: "queries.txt", mimeType: "text/plain", buffer: Buffer.from("SELECT ward, count(*) FROM permits GROUP BY ward;\n") },
       { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Permits per ward, 2025. Ward 3 is highest.\n") },

@@ -12,6 +12,7 @@ import { EvidenceCard } from "@/modules/growth/EvidenceCard";
 import { EvidenceForm } from "@/modules/growth/EvidenceForm";
 import { LogEvidenceButton } from "@/modules/growth/LogEvidence";
 import { BuddyPanel } from "@/modules/social/BuddyPanel";
+import { Guide } from "./Guide";
 import { MoveTags, Pick } from "./Pick";
 
 const GATE_TEXT: Record<string, string> = {
@@ -193,7 +194,7 @@ export default function WishPage() {
         <div className="flex flex-col gap-4">
           {moves.map((m) => <MoveBlock key={m.selectedMoveId} m={m} latestStep={m === last} focus={params.get("move") === m.selectedMoveId} onChange={load} />)}
           {wish.status === "active" && wish.nextOpen && (
-            <div className="rounded-xl border border-border bg-white p-5"><Pick key={wish.nextStep} wishId={wish.id} step={wish.nextStep} onLocked={() => void load()} onShown={onShown} /></div>
+            <div id="pick" className="rounded-xl border border-border bg-white p-5"><Pick key={wish.nextStep} wishId={wish.id} step={wish.nextStep} onLocked={() => void load()} onShown={onShown} /></div>
           )}
           {wish.status === "active" && !wish.nextOpen && last && moves.length < maxSteps && (
             <p className="text-sm text-secondary">{GATE_TEXT[policy("NEXT_MOVE_GATE") ?? "submitted"]}</p>
@@ -201,6 +202,14 @@ export default function WishPage() {
           {moves.length >= maxSteps && <p className="text-sm text-secondary">That's the full path for this wish.</p>}
         </div>
       </Panel>
+      {policy("WISH_CHAT") !== "off" && wish.status === "active" && (
+        <Panel>
+          <PanelTitle>Questions about your moves</PanelTitle>
+          <p className="mb-3 text-sm text-secondary">Not sure what a move involves, why it fits, or what your evidence should show? Ask here.</p>
+          <Guide wishId={wish.id} stage="moves" history actions={wish.nextOpen ? ["new_options", "evidence_check"] : ["evidence_check"]}
+            onAction={(a) => document.getElementById(a === "new_options" ? "pick" : `move-${last?.selectedMoveId}`)?.scrollIntoView({ behavior: "smooth" })} />
+        </Panel>
+      )}
       <PastWork wish={wish} />
       {policy("SURVEY_SCREENS") === "on" && path.length >= surveyAt && <Survey wish={wish} path={path.slice(0, surveyAt)} paidShown={paidShown} />}
       {wish.status === "active" && (

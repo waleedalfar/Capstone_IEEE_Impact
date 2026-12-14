@@ -114,6 +114,10 @@ The row is created by a trigger when a user signs up.
 - A partial unique index `(wish_id) where status not in ('validated','abandoned')` allows one open move per wish when `MOVES_PER_WISH=1` (D-02).
 
 ### growth (M3)
+**`wish.chat_messages`** (D-57): questions a student typed to the guide, and its replies.
+- `id`, `user_id fk`, `wish_id fk null` (null before the wish is saved), `role check in (student, guide)`, `stage check in (wish, why, questions, moves, evidence)`, `body` (up to 1,000 characters)
+- `in_scope bool null` (null when the model was unavailable or questions are off), `action check in (none, explain_move, new_options, edit_answer, evidence_check)`, `provider`, `model`, `prompt_version`, `created_at`
+
 **`growth.evidence`** (from Growth-Validation `evidence`)
 - `id`, `user_id fk`, `selected_move_id fk wish.selected_moves`, `revision_of uuid null fk growth.evidence`
 - Scoring inputs, copied from the selected move: `skill_id`, `activity_type`, `difficulty`, `difficulty_final`
