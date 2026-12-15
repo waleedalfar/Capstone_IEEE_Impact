@@ -10,6 +10,16 @@ import { track } from "@/lib/track";
 export type ChatMessage = { id: string; role: "student" | "guide"; body: string; inScope: boolean | null; action: string | null };
 export type GuideAction = "explain_move" | "new_options" | "edit_answer" | "evidence_check";
 const MAX = 500;
+export type OnScreen = { why?: string; question?: string; answers?: string[]; followUps?: { question: string; answer: string; note?: string }[] };
+
+/** A refused request (429) says when to try again; anything else shows the server's message. */
+export function limitMessage(e: unknown, fallback: string) {
+  if (!(e instanceof ApiError)) return fallback;
+  if (e.status !== 429) return e.message;
+  if (e.body.error) return String(e.body.error);
+  const s = Number(e.body.retry_after_s) || 60;
+  return `You've asked a lot of questions in a short time. Try again in ${s < 90 ? `${s} seconds` : `${Math.ceil(s / 60)} minutes`}; everything else still works.`;
+}
 
 export function Bubble({ from, children, label }: { from: "guide" | "student"; children: ReactNode; label?: ReactNode }) {
   const guide = from === "guide";
@@ -26,8 +36,10 @@ export function Bubble({ from, children, label }: { from: "guide" | "student"; c
 /** What the app offers next to a reply, per its action. */
 const ACTION_LABEL: Partial<Record<GuideAction, string>> = { new_options: "See the options", edit_answer: "Change my answers", evidence_check: "Go to my evidence" };
 
-export function Guide({ wishId, stage, wishText, history = false, onAction, actions = [], placeholder }: {
-  wishId?: string; stage: "wish" | "why" | "questions" | "moves" | "evidence"; wishText?: string;
+export function Guide({ wishId, stage, wishText, onScreen, history = false, onAction, actions = [], placeholder }: {
+  wishId?: string;
+  /** What the student sees but hasn't saved yet, so the guide knows which question they mean. */
+  onScreen?: OnScreen; stage: "wish" | "why" | "questions" | "moves" | "evidence"; wishText?: string;
   /** Load earlier questions for this wish (the wish page); a new wish starts empty. */
   history?: boolean;
   onAction?: (a: GuideAction) => void;
@@ -51,11 +63,11 @@ export function Guide({ wishId, stage, wishText, history = false, onAction, acti
     if (!message) return;
     setBusy(true); setError(null);
     try {
-      const r = await post<{ messages: ChatMessage[] }>("/api/v1/chat", { wishId, stage, message, wishText }, 1);
+      const r = await post<{ messages: ChatMessage[] }>("/api/v1/chat", { wishId, stage, message, wishText, onScreen }, 1);
       setMessages((m) => [...m, ...r.messages]); setText("");
       const reply = r.messages[r.messages.length - 1];
       track("guide_asked", { stage, in_scope: reply?.inScope ?? null, action: reply?.action ?? null, length: message.length }, null, wishId ?? null);
-    } catch (e) { setError(e instanceof ApiError ? e.message : "Couldn't send that. Try again."); } finally { setBusy(false); }
+    } catch (e) { setError(limitMessage(e, "Couldn't send that. Try again.")); } finally { setBusy(false); }
   };
 
   return (

@@ -4,7 +4,9 @@ decides what is shown: an out-of-scope question gets the fixed OUT_OF_SCOPE repl
 Every question and reply is stored in wish.chat_messages."""
 import logging
 
-from sqlalchemy import select
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, select
 
 from ... import db, policies
 from ...config import config
@@ -20,6 +22,9 @@ log = logging.getLogger("impact.wish.chat")
 MAX_MESSAGE = 500
 HISTORY_IN_PROMPT = 6
 HISTORY_SHOWN = 50
+# Questions per student per rolling day, counted from what is stored, so a restart doesn't reset it (the in-memory
+# limits in platform/rate_limit.py also apply). It also bounds how many messages a student can store.
+DAILY_QUESTIONS = 60
 
 
 class ChatError(ValueError):
@@ -43,7 +48,10 @@ async def history(user_id: str, wish_id: str | None) -> list[dict]:
     async with db.read() as c:
         q = select(chat_messages).where(chat_messages.c.user_id == user_id)
         q = q.where(chat_messages.c.wish_id == wish_id) if wish_id else q.where(chat_messages.c.wish_id.is_(None))
-        rows = (await c.execute(q.order_by(chat_messages.c.created_at.desc()).limit(HISTORY_SHOWN))).all()
+        # A question and its reply are saved in one transaction, so they share created_at; newest first, the reply
+        # ("guide") sorts before its question ("student"), and reversing puts the question first.
+        rows = (await c.execute(q.order_by(chat_messages.c.created_at.desc(), chat_messages.c.role.asc())
+                                .limit(HISTORY_SHOWN))).all()
     return [_public(r) for r in reversed(rows)]
 
 
@@ -63,7 +71,22 @@ async def _context(c, user_id: str, w, stage: str, wish_text: str | None) -> dic
     return ctx
 
 
-async def ask(user_id: str, wish_id: str | None, stage: str, message: str, wish_text: str | None = None) -> dict:
+def _merge_on_screen(ctx: dict, on_screen: dict | None) -> dict:
+    """The intake saves the student's "why" and answers only when they move on, so the browser sends what is on
+    screen. It only adds to what the guide knows about this student's own wish; saved values come first."""
+    if not on_screen:
+        return ctx
+    if not ctx.get("why") and on_screen.get("why"):
+        ctx["why"] = on_screen["why"]
+    if not ctx.get("followUps") and on_screen.get("followUps"):
+        ctx["followUps"] = on_screen["followUps"]
+    if on_screen.get("question"):
+        ctx["onScreen"] = {"question": on_screen["question"], "answers": on_screen.get("answers") or []}
+    return ctx
+
+
+async def ask(user_id: str, wish_id: str | None, stage: str, message: str, wish_text: str | None = None,
+              on_screen: dict | None = None) -> dict:
     """Answer one free-text question. Returns the stored student and guide messages."""
     rule = policies.wish_chat()
     message = " ".join(message.split())
@@ -71,11 +94,18 @@ async def ask(user_id: str, wish_id: str | None, stage: str, message: str, wish_
         raise ChatError("Type a question first.")
     if len(message) > MAX_MESSAGE:
         raise ChatError(f"Keep questions under {MAX_MESSAGE} characters.")
+    since = datetime.now(timezone.utc) - timedelta(days=1)
     async with db.read() as c:
+        asked = (await c.execute(select(func.count()).select_from(chat_messages).where(
+            chat_messages.c.user_id == user_id, chat_messages.c.role == "student",
+            chat_messages.c.created_at > since))).scalar()
+        if asked >= DAILY_QUESTIONS:
+            raise ChatError(f"You've asked {DAILY_QUESTIONS} questions today. Try again tomorrow; everything else "
+                            "still works.", 429)
         w = await _own_wish(c, user_id, wish_id)
         if wish_id and not w:
             wish_id = None  # not saved yet (or not theirs): answer without it, store without it
-        ctx = await _context(c, user_id, w, stage, wish_text)
+        ctx = _merge_on_screen(await _context(c, user_id, w, stage, wish_text), on_screen)
     past = (await history(user_id, wish_id))[-HISTORY_IN_PROMPT:]
     ctx["history"] = [{"role": m["role"], "body": m["body"]} for m in past]
 

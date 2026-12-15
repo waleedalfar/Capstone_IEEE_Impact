@@ -210,11 +210,26 @@ async def integration(sm_id: str, user: CurrentUser = User):
 
 
 # ---- guided chat (D-57) -----------------------------------------------------------------------------------------
+class OnScreen(BaseModel):
+    """What the student sees but hasn't saved yet (the intake saves its answers at the end)."""
+    why: str | None = Field(default=None, max_length=1000)
+    question: str | None = Field(default=None, max_length=200)
+    answers: conlist(Annotated[str, Field(max_length=60)], max_length=5) = Field(default_factory=list)
+    followUps: conlist(FollowUp, max_length=5) = Field(default_factory=list)
+
+
 class ChatBody(BaseModel):
     wishId: str | None = Field(default=None, pattern=UUID_RE)
     stage: str = Field(pattern=r"^(wish|why|questions|moves|evidence)$")
     message: str = Field(min_length=1, max_length=chat.MAX_MESSAGE)
     wishText: str | None = Field(default=None, max_length=500)
+    onScreen: OnScreen | None = None
+
+
+def _chat_limited(req: Request, user_id: str):
+    """Per student: 6 a minute and 60 a day (questions and write-up checks together); then per address and overall."""
+    return limited((rules.chat_user, user_id), (rules.chat_user_day, user_id), (rules.chat_ip, client_ip(req)),
+                   (rules.chat_all, "all"), (rules.chat_all_day, "all"))
 
 
 @router.get("/chat")
@@ -226,13 +241,14 @@ async def chat_history(wishId: str | None = None, user: CurrentUser = User):
 
 @router.post("/chat")
 async def chat_ask(req: Request, user: CurrentUser = User):
-    if rl := limited((rules.model_ip, client_ip(req)), (rules.model_user, user.id), (rules.model_all, "all")):
+    if rl := _chat_limited(req, user.id):
         return rl
     p = parse(ChatBody, await read_json(req, 4096))
     if isinstance(p, JSONResponse):
         return p
     try:
-        return ok(**_j(await chat.ask(user.id, p.wishId, p.stage, p.message, p.wishText)))
+        return ok(**_j(await chat.ask(user.id, p.wishId, p.stage, p.message, p.wishText,
+                                          p.onScreen.model_dump() if p.onScreen else None)))
     except chat.ChatError as e:
         return _e(e)
 
@@ -247,7 +263,7 @@ class CoachBody(BaseModel):
 
 @router.post("/chat/evidence-check")
 async def chat_coach(req: Request, user: CurrentUser = User):
-    if rl := limited((rules.model_ip, client_ip(req)), (rules.model_user, user.id), (rules.model_all, "all")):
+    if rl := _chat_limited(req, user.id):
         return rl
     p = parse(CoachBody, await read_json(req, 16_384))
     if isinstance(p, JSONResponse):

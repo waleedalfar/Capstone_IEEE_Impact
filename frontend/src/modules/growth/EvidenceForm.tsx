@@ -10,6 +10,7 @@ import { api, ApiError, get, post, put, upload } from "@/lib/api";
 import { useConfig } from "@/lib/config";
 import { track } from "@/lib/track";
 import type { DraftFile, Evidence, EvidenceDraft } from "@/lib/types";
+import { limitMessage } from "@/modules/wish/Guide";
 
 type Tags = { skillId: string; activityType: string; difficulty: string };
 const ACTIVITY_TYPES = ["explore", "create", "test", "share", "connect", "enable"];
@@ -139,7 +140,7 @@ export function EvidenceForm({ selectedMoveId, wishId, skillChoices, revise, tag
         { selectedMoveId, wishId: selectedMoveId ? undefined : wishId, summary: summary.trim(), files: fileCount, links: cleanLinks.length });
       setCheck(r.check);
       track("evidence_checked", { missing: r.check.missing.length, past_work: pastWork });
-    } catch (e) { setError(e instanceof ApiError ? e.message : "The check isn't available right now. You can still submit."); } finally { setChecking(false); }
+    } catch (e) { setError(limitMessage(e, "The check isn't available right now. You can still submit.")); } finally { setChecking(false); }
   };
 
   const badLink = cleanLinks.find((l) => !isUrl(l));

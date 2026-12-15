@@ -51,3 +51,51 @@ async def test_write_up_check_only_points_out_gaps(api, users):
     assert (await api.post("/api/v1/chat/evidence-check", json={**body, "summary": "short"}, headers=a["h"])).status_code == 400
     with loader.override(CHAT_FREE_TEXT=False):
         assert (await api.post("/api/v1/chat/evidence-check", json=body, headers=a["h"])).status_code == 403
+
+
+async def test_one_student_cannot_spam_the_guide(api, users, monkeypatch):
+    from app.config import config
+    from app.modules.wish import chat
+
+    a, b, _, sm_id = await setup_three(api, users)
+    ask = {"stage": "wish", "message": "Is my wish too broad?"}
+
+    # Per minute (in memory): the 7th question in a minute is refused, and someone else is unaffected.
+    monkeypatch.setattr(config, "rate_limit", True)
+    codes = [(await api.post("/api/v1/chat", json=ask, headers=a["h"])).status_code for _ in range(7)]
+    assert codes == [200] * 6 + [429]
+    r = await api.post("/api/v1/chat/evidence-check", json={"selectedMoveId": sm_id, "summary": "Built the rig and ran it."}, headers=a["h"])
+    assert r.status_code == 429 and r.json()["retry_after_s"] >= 1      # write-up checks share the budget
+    assert (await api.post("/api/v1/chat", json=ask, headers=b["h"])).status_code == 200
+    # ...and the guide's budget is separate from move generation's.
+    assert (await api.post("/api/v1/classify", json={"wishText": "Pass the FE exam"}, headers=a["h"])).status_code == 200
+    monkeypatch.setattr(config, "rate_limit", False)
+
+    # Per day (counted from what is stored, so a restart doesn't reset it).
+    monkeypatch.setattr(chat, "DAILY_QUESTIONS", 8)
+    assert (await api.post("/api/v1/chat", json=ask, headers=a["h"])).status_code == 200
+    assert (await api.post("/api/v1/chat", json=ask, headers=a["h"])).status_code == 200
+    r = await api.post("/api/v1/chat", json=ask, headers=a["h"])
+    assert r.status_code == 429 and "today" in r.json()["error"]
+
+
+async def test_guide_sees_what_is_on_screen(api, users, monkeypatch):
+    from app.modules.wish import chat
+
+    a, _, _, sm_id = await setup_three(api, users)
+    seen = {}
+    real = chat.build_chat_prompt
+
+    def spy(ctx, message, hint=None):
+        seen["user"] = real(ctx, message, hint)["user"]
+        return real(ctx, message, hint)
+    monkeypatch.setattr(chat, "build_chat_prompt", spy)
+    body = {"stage": "questions", "message": "What do you mean by this one?",
+            "onScreen": {"why": "Real experience before I graduate", "question": "How many hours a week can you give this?",
+                         "answers": ["Under 2", "2 to 5", "More than 5"],
+                         "followUps": [{"question": "Where are you now?", "answer": "Just starting"}]}}
+    assert (await api.post("/api/v1/chat", json=body, headers=a["h"])).status_code == 200
+    assert "How many hours a week" in seen["user"] and "2 to 5" in seen["user"]
+    assert "Just starting" in seen["user"] and "Real experience" in seen["user"]
+    too_long = {**body, "onScreen": {"question": "x" * 201}}
+    assert (await api.post("/api/v1/chat", json=too_long, headers=a["h"])).status_code == 400

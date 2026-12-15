@@ -245,7 +245,12 @@ export default function NewWish() {
           </ol>
           {screen !== "intake" && (
             <div className="mt-6 border-t border-border pt-4">
-              <Guide wishId={wishId.current} wishText={text.trim()} stage={stage as "why" | "questions"} actions={qs ? ["edit_answer"] : []}
+              <Guide wishId={wishId.current} wishText={text.trim()} stage={stage as "why" | "questions"}
+                onScreen={{
+                  why: why.trim() || undefined,
+                  question: qs?.[qi]?.prompt, answers: qs?.[qi]?.answers.map((a) => a.label),
+                  followUps: answers.filter((a): a is Answer => !!a).map(({ question, answer, note }) => ({ question, answer, note })),
+                }} actions={qs ? ["edit_answer"] : []}
                 onAction={(a) => { if (a === "edit_answer" && qs) goTo(0); }}
                 placeholder="Ask about your wish or these questions" />
             </div>

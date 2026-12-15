@@ -40,6 +40,7 @@ class RateLimiter:
 
 
 MIN = 60_000
+DAY = 24 * 60 * MIN
 
 
 class rules:
@@ -52,6 +53,13 @@ class rules:
     evidence_ip = Rule("evidence:ip", 30, MIN)
     evidence_user = Rule("evidence:u", 10, MIN)
     draft_user = Rule("draft:u", 60, MIN)
+    # The guide (D-57) has its own buckets, so questions can't use up the model budget that move generation needs.
+    # Check the per-user ones first: a refused request then takes nothing from the shared buckets.
+    chat_user = Rule("chat:u", 6, MIN)
+    chat_user_day = Rule("chat:u:day", 60, DAY)
+    chat_ip = Rule("chat:ip", 60, MIN)
+    chat_all = Rule("chat:all", 100, MIN)
+    chat_all_day = Rule("chat:all:day", 3000, DAY)
     resume_all = Rule("resume:all", 30, MIN)
     resume_ip = Rule("resume:ip", 10, MIN)
     resume_user = Rule("resume:u", 3, MIN)

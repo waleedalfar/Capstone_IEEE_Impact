@@ -14,7 +14,7 @@ from ....llm.validate import ValidationError, issues, strip_fences
 from ....platform.jsutil import js_json
 
 # Bump on any edit to a prompt or schema.
-CHAT_VERSION = "chat.v1"
+CHAT_VERSION = "chat.v2"  # v2 2026-12-15: the question and answers on screen
 COACH_VERSION = "coach.v1"
 CHAT_TEMPERATURE = 0.3
 STAGES = ("wish", "why", "questions", "moves", "evidence")
@@ -111,6 +111,10 @@ def build_chat_prompt(ctx: dict, message: str, hint: str | None = None) -> dict:
         lines.append(f"Why they want it: {js_json(ctx['why'])}")
     for f in ctx.get("followUps") or []:
         lines.append(f"They answered {js_json(f.get('question', ''))} with {js_json(f.get('answer', ''))}")
+    if ctx.get("onScreen"):
+        q = ctx["onScreen"]
+        lines.append(f"On screen now, the app is asking them: {js_json(q['question'])}, with the answers "
+                     f"{', '.join(js_json(a) for a in q['answers']) or 'none'}. Their question may be about this.")
     if ctx.get("moves"):
         lines.append("Their moves:")
         lines += [_move_line(m) for m in ctx["moves"]]

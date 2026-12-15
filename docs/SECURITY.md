@@ -46,13 +46,16 @@ In-memory token buckets (T-11), per IP, per user and global. The global limits h
 | Route | Per IP | Per user | Global |
 |---|---|---|---|
 | options, questions, classify (model calls) | 120/min | 20/min | 300/min |
+| guide questions and write-up checks (D-57, own budget, so they can't starve move generation) | 60/min | 6/min and 60/day, plus 60 questions per rolling day counted in the database (survives restarts) | 100/min and 3,000/day |
 | evidence submit (model call) | 30/min | 10/min | 100/min |
+| evidence draft saves | | 60/min | |
 | resume import (model call) | 10/min | 3/min | 30/min |
 | events | 600/min | 60 batches/min | |
 | user lookup | 60/min | 30/min | |
 | admin login | 10 per 15 min | | |
 
 - **Client IP** is the rightmost `X-Forwarded-For` entry added by Render's proxy (`PROXY_HOPS`, `TRUST_PROXY`). Entries a client adds itself are ignored. Check it with `/api/admin/client-ip` after deploying.
+- **The guide (D-57):** the student's question and on-screen answers are quoted into the prompt as JSON, the model must answer in a fixed JSON shape, and an out-of-scope question gets the server's fixed reply instead of model text. Replies are shown as plain text. Context only ever comes from the student's own wish; another user's wish id is ignored.
 - **Username enumeration:** buddy lookup is exact-match only by default (D-35). `BUDDY_DISCOVERY=search` brings back mike-branch's search (up to 20 handles containing the text); it stays rate-limited per user and IP, and emails always match exactly.
 
 ## Headers
